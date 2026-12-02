@@ -1,0 +1,623 @@
+#!/usr/bin/env python3
+"""Puts nOS on a disk. Runs as root from the live disc.
+
+  install-nos probe            prints what disks there are, as JSON
+  install-nos install          reads a plan (JSON) from stdin, prints progress (one JSON object a line)
+
+Rules it keeps, whatever the plan says:
+  - Only the disk in the plan is written to, and only if it still looks exactly as it did when it was chosen.
+  - A disk that starts Windows is only erased when the plan says "replace", which the app sends only after two
+    warnings were answered. Otherwise free space on it may be used, and its partitions are not changed.
+  - Nothing that is in use, and not the disc nOS is running from.
+"""
+import contextlib, hashlib, json, os, pathlib, re, shutil, stat, subprocess, sys, tempfile, threading, time, traceback
+
+MiB, GiB = 1 << 20, 1 << 30
+ESP_SIZE, RECOVERY_SIZE, LEAST = 1536 * MiB, 5 * GiB, 40 * GiB
+ESP, MSR, WINRE = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b", "e3c9e316-0b5c-4db8-817d-f92df00215ae", "de94bba4-06d1-4d40-a16a-bfd50179d6ac"
+SOURCE = pathlib.Path(os.environ.get("NOS_SOURCE", "/run/archiso/airootfs"))
+MEDIUM = pathlib.Path(os.environ.get("NOS_MEDIUM", "/run/archiso/bootmnt"))
+ROOT = pathlib.Path("/run/nos-install/root")
+LOG = pathlib.Path("/run/nos-install/log")
+
+class Stop(Exception):
+    """Something that is worth telling the person in words."""
+
+def log(text):
+    with open(LOG, "a") as f:
+        f.write(time.strftime("%H:%M:%S ") + text.rstrip() + "\n")
+
+def run(*cmd, stdin=None, check=True, timeout=1800, secret=False):
+    log("$ " + " ".join(map(str, cmd)))
+    r = subprocess.run([str(c) for c in cmd], input=stdin, capture_output=True, text=True, timeout=timeout)
+    if not secret and (r.stdout or r.stderr):
+        log((r.stdout + r.stderr)[-6000:])
+    if check and r.returncode:
+        raise Stop(f"{pathlib.Path(str(cmd[0])).name} did not work ({r.returncode}): {(r.stderr or r.stdout).strip()[-300:]}")
+    return r.stdout
+
+def say(step, part=None, **more):
+    print(json.dumps({"step": step, **({"part": round(part, 3)} if part is not None else {}), **more}), flush=True)
+
+# ---------- Looking
+
+def lsblk():
+    cols = "NAME,PATH,TYPE,SIZE,MODEL,SERIAL,TRAN,RM,RO,PTTYPE,PTUUID,PARTTYPE,PARTUUID,PARTN,START,FSTYPE,LABEL,PARTLABEL,UUID,MOUNTPOINTS,LOG-SEC"
+    return json.loads(run("lsblk", "-J", "-b", "-o", cols))["blockdevices"]
+
+def below(d):
+    for c in d.get("children") or []:
+        yield c
+        yield from below(c)
+
+def in_use(d):
+    return any(m for x in [d, *below(d)] for m in x.get("mountpoints") or [] if m)
+
+def fingerprint(d):
+    parts = [[c.get("partuuid"), c.get("start"), c.get("size"), c.get("parttype")] for c in d.get("children") or [] if c["type"] == "part"]
+    return hashlib.sha256(json.dumps([d.get("serial"), d.get("model"), d["size"], d.get("ptuuid"), d.get("pttype"), parts]).encode()).hexdigest()
+
+def starts_windows(p):
+    if (p.get("parttype") or "").lower() != ESP or p.get("fstype") != "vfat":
+        return False
+    with tempfile.TemporaryDirectory(prefix="nos-look-") as t:
+        if subprocess.run(["mount", "-t", "vfat", "-o", "ro,nosuid,nodev,noexec", p["path"], t], capture_output=True).returncode:
+            return False
+        try:
+            return pathlib.Path(t, "EFI/Microsoft").is_dir()
+        finally:
+            subprocess.run(["umount", t], capture_output=True)
+
+def what(p):
+    t, f = (p.get("parttype") or "").lower(), p.get("fstype") or ""
+    if t == ESP:
+        return "Startup files"
+    if t == MSR:
+        return "Windows, reserved"
+    if t == WINRE:
+        return "Windows recovery"
+    return {"ntfs": "Windows files", "BitLocker": "Windows files, locked", "vfat": "Files", "exfat": "Files", "btrfs": "Linux files", "ext4": "Linux files", "xfs": "Linux files", "swap": "Linux swap",
+            "crypto_LUKS": "Locked Linux files", "LVM2_member": "Linux volumes", "apfs": "Mac files", "hfsplus": "Mac files"}.get(f, "Something" if f else "Empty or unknown")
+
+def holes(d):
+    """Unused stretches of a GPT disk, in sectors, kept to whole MiB."""
+    if d.get("pttype") != "gpt":
+        return []
+    j = json.loads(run("sfdisk", "-J", d["path"]))["partitiontable"]
+    sec, one = j.get("sectorsize", 512), MiB // j.get("sectorsize", 512)
+    used, at, out = sorted((p["start"], p["start"] + p["size"]) for p in j.get("partitions", [])), j["firstlba"], []
+    for a, b in used + [(j["lastlba"] + 1, 0)]:
+        start, end = -(-at // one) * one, a // one * one
+        if end > start and (end - start) * sec >= LEAST:
+            out.append({"start": start, "sectors": end - start, "size": (end - start) * sec})
+        at = max(at, b)
+    return out
+
+def medium():
+    """The partition (or disc) nOS was started from. Asked two ways, because a live system that fits in memory may have let go of it."""
+    found = {os.path.realpath(p) for p in run("findmnt", "-n", "-o", "SOURCE", MEDIUM, check=False).split()}
+    line = pathlib.Path("/proc/cmdline").read_text()
+    for u in re.findall(r"archisosearchuuid=(\S+)", line) + re.findall(r"archisodevice=UUID=(\S+)", line):
+        if re.fullmatch(r"[0-9A-Za-z-]{6,40}", u):
+            found |= {os.path.realpath(p) for p in run("blkid", "-o", "device", "-t", f"UUID={u}", check=False).split()}
+    return found
+
+def probe():
+    disks, live = [], medium()
+    for d in lsblk():
+        if d["type"] != "disk" or d["size"] < GiB or d["name"].startswith(("zram", "loop", "ram", "fd", "sr")) and not os.environ.get("NOS_TEST"):
+            continue
+        parts = [c for c in d.get("children") or [] if c["type"] == "part"]
+        mine = d["path"] in live or any(c["path"] in live for c in parts)
+        odd = [c for c in below(d) if c["type"] not in ("part",)]
+        windows = not mine and any(starts_windows(p) for p in parts if not in_use(p))
+        why = ""
+        if mine:
+            why = "nOS is running from this one right now."
+        elif d.get("ro"):
+            why = "This one cannot be written to."
+        elif in_use(d):
+            why = "This one is being used right now."
+        elif odd:
+            why = "This one is part of something bigger."
+        elif d.get("log-sec") not in (512, 4096, None):
+            why = "This kind of disk is not known here."
+        free = [] if why else holes(d)
+        disks.append({"path": d["path"], "name": (d.get("model") or "Disk").strip(), "size": d["size"], "bus": d.get("tran") or "", "removable": bool(d.get("rm")), "windows": windows, "why": why, "fingerprint": fingerprint(d),
+                      "erasable": not why and not windows and d["size"] >= LEAST, "replaceable": not why and windows and d["size"] >= LEAST, "small": d["size"] < LEAST, "free": free,
+                      "parts": [{"what": what(p), "label": p.get("label") or p.get("partlabel") or "", "size": p["size"], "start": (p.get("start") or 0) * (d.get("log-sec") or 512), "fstype": p.get("fstype") or ""} for p in sorted(parts, key=lambda p: p.get("start") or 0)]})
+    return {"disks": disks, "uefi": pathlib.Path("/sys/firmware/efi/efivars").is_dir(), "secureboot": secure_boot(), "nvidia": nvidia(), "graphics": graphics(), "windows": any(d["windows"] for d in disks),
+            "source": SOURCE.is_dir(), "zone": os.path.realpath("/etc/localtime").partition("zoneinfo/")[2] or "UTC"}
+
+def secure_boot():
+    try:
+        return pathlib.Path("/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c").read_bytes()[-1] == 1
+    except (OSError, IndexError):
+        return False
+
+def nvidia():
+    """Cards the open driver knows: Turing (2018) and later."""
+    for dev in pathlib.Path("/sys/bus/pci/devices").glob("*"):
+        with contextlib.suppress(OSError, ValueError):
+            if dev.joinpath("vendor").read_text().strip() == "0x10de" and dev.joinpath("class").read_text().startswith("0x03") and int(dev.joinpath("device").read_text(), 16) >= 0x1E00:
+                return True
+    return False
+
+# ---------- The plan
+
+def check(plan):
+    p = {k: plan.get(k, "") for k in ("disk", "fingerprint", "mode", "user", "fullname", "password", "host", "zone", "locale", "keyboard", "look")}
+    if p["mode"] not in ("erase", "free", "replace"):
+        raise Stop("No way to install was chosen.")
+    if not re.fullmatch(r"[a-z][a-z0-9_-]{0,30}", p["user"]) or p["user"] in {"root", "greeter", "player", "nobody", "wheel", "users", "video", "audio", "input", "http", "mail", "ftp", "bin", "daemon", "games", "sys", "adm", "tty", "disk", "kvm", "dbus", "polkitd", "flatpak", "avahi", "rtkit", "tss", "uuidd", "git"} or p["user"].startswith("systemd"):
+        raise Stop("That account name cannot be used.")
+    p["fullname"] = "".join(c for c in str(p["fullname"]) if c.isprintable() and c not in ":,=")[:40].strip() or p["user"]
+    if not p["password"] or len(p["password"]) > 200 or any(c in p["password"] for c in "\n\r\0"):
+        raise Stop("That password cannot be used.")
+    if not re.fullmatch(r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,30}[a-zA-Z0-9])?", p["host"]):
+        raise Stop("That computer name cannot be used.")
+    if not re.fullmatch(r"[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*", p["zone"]) or not (pathlib.Path("/usr/share/zoneinfo") / p["zone"]).is_file():
+        raise Stop("That time zone is not known.")
+    if not re.fullmatch(r"[a-z]{2,3}_[A-Z]{2}", p["locale"]):
+        raise Stop("That region is not known.")
+    if not re.fullmatch(r"[a-z]{2,10}", p["keyboard"]):
+        raise Stop("That keyboard is not known.")
+    p["start"] = plan.get("start")
+    if p["mode"] == "free" and not isinstance(p["start"], int):
+        raise Stop("No free space was chosen.")
+    return p
+
+def find(p):
+    """The disk in the plan, if it is still the same."""
+    if not pathlib.Path("/sys/firmware/efi/efivars").is_dir() and not os.environ.get("NOS_TEST"):
+        raise Stop("This computer was not started the UEFI way, so nOS cannot be set up to start on it.")
+    d = next((x for x in probe()["disks"] if x["path"] == p["disk"]), None)
+    if not d or d["why"]:
+        raise Stop("That disk cannot be used. " + (d["why"] if d else ""))
+    if d["fingerprint"] != p["fingerprint"]:
+        raise Stop("That disk has changed since it was chosen. Nothing was written to it.")
+    if p["mode"] == "erase" and not d["erasable"]:
+        raise Stop("Windows starts from that disk, so it is not erased." if d["windows"] else "That disk is too small.")
+    if p["mode"] == "replace" and not d["replaceable"]:
+        raise Stop("That disk cannot be used in place of Windows.")
+    if p["mode"] == "free":
+        p["hole"] = next((h for h in d["free"] if h["start"] == p["start"]), None)
+        if not p["hole"]:
+            raise Stop("That free space is not there any more.")
+    return d
+
+# ---------- Writing
+
+def table(disk):
+    """Every partition on the disk, by its own number, as the disk itself has it."""
+    j = json.loads(run("sfdisk", "-J", disk))["partitiontable"]
+    return {x["uuid"]: (x["start"], x["size"], x["type"], x.get("name")) for x in j.get("partitions", [])}, {x["uuid"]: x["node"] for x in j.get("partitions", [])}
+
+def partition(p):
+    disk = p["disk"]
+    if p["mode"] in ("erase", "replace"):
+        for c in next(x for x in lsblk() if x["path"] == disk).get("children") or []:
+            run("wipefs", "-a", "-f", c["path"])
+        run("wipefs", "-a", "-f", disk)
+        before = {}
+        script = f'label: gpt\nstart=1MiB, size={ESP_SIZE // MiB}MiB, type=U, name="nOS start"\nsize={RECOVERY_SIZE // MiB}MiB, type=L, name="nOS recovery"\ntype=L, name="nOS"\n'
+        run("sfdisk", "--wipe", "always", "--wipe-partitions", "always", disk, stdin=script)
+    else:
+        before, _ = table(disk)
+        run("sfdisk", "--backup", "--no-act", disk, check=False)
+        (LOG.parent / "table-before").write_text(run("sfdisk", "-d", disk))
+        sec = p["hole"]["size"] // p["hole"]["sectors"]
+        a, end = p["hole"]["start"], p["hole"]["start"] + p["hole"]["sectors"]
+        b = a + ESP_SIZE // sec
+        c = b + RECOVERY_SIZE // sec
+        script = f'start={a}, size={b - a}, type=U, name="nOS start"\nstart={b}, size={c - b}, type=L, name="nOS recovery"\nstart={c}, size={end - c}, type=L, name="nOS"\n'
+        run("sfdisk", "--append", "--wipe", "never", "--wipe-partitions", "always", disk, stdin=script)
+    run("partprobe", disk, check=False)
+    run("udevadm", "settle", "--timeout=20", check=False)
+    after, nodes = table(disk)
+    if any(after.get(u) != v for u, v in before.items()):
+        raise Stop("The partition table did not come out as planned. Nothing has been formatted.")
+    new = sorted((v[0], u) for u, v in after.items() if u not in before)
+    if len(new) != 3 or [after[u][3] for _, u in new] != ["nOS start", "nOS recovery", "nOS"]:
+        raise Stop("The partition table did not come out as planned. Nothing has been formatted.")
+    for _ in range(50):
+        if all(pathlib.Path(nodes[u]).exists() for _, u in new):
+            break
+        time.sleep(0.2)
+    esp, recovery, root = (nodes[u] for _, u in new)
+    return esp, recovery, root, new[0][1].lower()
+
+def mount(what, where, *options):
+    where.mkdir(parents=True, exist_ok=True)
+    run("mount", *(["-o", ",".join(options)] if options else []), what, where)
+
+def unmount():
+    for m in (ROOT, ROOT.parent / "recovery", ROOT.parent / "top", ROOT.parent / "medium", ROOT.parent / "esp"):
+        subprocess.run(["umount", "-R", m], capture_output=True)
+        if subprocess.run(["mountpoint", "-q", m]).returncode == 0:
+            time.sleep(2)
+            subprocess.run(["umount", "-R", "-l", m], capture_output=True)
+
+def format_all(esp, recovery, root):
+    run("mkfs.fat", "-F", "32", "-n", "NOS_START", esp)
+    run("mkfs.ext4", "-F", "-q", "-L", "NOS_RECOVERY", recovery)
+    run("mkfs.btrfs", "-f", "-q", "-L", "nOS", root)
+    run("udevadm", "settle", "--timeout=20", check=False)
+    top = ROOT.parent / "top"
+    mount(root, top)
+    for s in ("@", "@home", "@log", "@cache", "@snapshots"):
+        run("btrfs", "subvolume", "create", top / s)
+    run("umount", top)
+    o = ("noatime", "compress=zstd:1")
+    mount(root, ROOT, *o, "subvol=@")
+    for s, at in (("@home", "home"), ("@log", "var/log"), ("@cache", "var/cache"), ("@snapshots", ".snapshots")):
+        mount(root, ROOT / at, *o, f"subvol={s}")
+    os.chmod(ROOT / ".snapshots", 0o755)
+    mount(esp, ROOT / "boot", "umask=0077")
+
+def copy():
+    total = int(run("du", "-sxB1", SOURCE).split()[0])
+    start = shutil.disk_usage(ROOT).used
+    p = subprocess.Popen(["cp", "-ax", f"{SOURCE}/.", f"{ROOT}/"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    lines = []
+    t = threading.Thread(target=lambda: lines.extend(p.stdout), daemon=True)
+    t.start()
+    while p.poll() is None:
+        # Compressed as it goes in, so it ends up a good deal smaller than it was.
+        say("copy", min(0.99, (shutil.disk_usage(ROOT).used - start) / (total * 0.55)))
+        time.sleep(1)
+    t.join(5)
+    if p.returncode:
+        log("".join(lines)[-4000:])
+        raise Stop("The files could not all be copied. Is the disk all right?")
+    say("copy", 1)
+
+def write(path, text, mode=0o644):
+    f = ROOT / path.lstrip("/")
+    f.parent.mkdir(parents=True, exist_ok=True)
+    if f.is_symlink():
+        f.unlink()
+    f.write_text(text)
+    os.chmod(f, mode)
+
+def remove(*paths):
+    for path in paths:
+        f = ROOT / path.lstrip("/")
+        if f.is_symlink() or f.is_file():
+            f.unlink()
+        elif f.is_dir():
+            shutil.rmtree(f)
+
+def inside(*cmd, **k):
+    return run("arch-chroot", ROOT, *cmd, **k)
+
+def uuid(dev):
+    u = run("blkid", "-s", "UUID", "-o", "value", "-p", dev).strip()
+    if not re.fullmatch(r"[0-9A-Fa-f-]{8,36}", u):
+        raise Stop("A new partition has no name of its own.")
+    return u
+
+def leave_live():
+    """What belongs to the live disc stays behind."""
+    remove("/etc/sudoers.d/10-live-player", "/etc/systemd/system/getty@tty1.service.d", "/etc/systemd/journald.conf.d/volatile-storage.conf", "/etc/mkinitcpio.conf.d/archiso.conf", "/etc/motd",
+           "/etc/systemd/system-generators/systemd-gpt-auto-generator", "/etc/systemd/system/systemd-loop@.service", "/etc/systemd/system/pacman-init.service", "/etc/systemd/system/etc-pacman.d-gnupg.mount",
+           "/etc/systemd/system/livecd-talk.service", "/etc/systemd/system/livecd-alsa-unmuter.service", "/usr/local/bin/livecd-sound", "/usr/local/share/livecd-sound", "/home/player", "/var/lib/nos/profiles", "/etc/pacman.d/gnupg", "/version", "/pkglist.x86_64.txt")
+    for d in (ROOT / "etc/systemd/system").glob("*.wants"):
+        for l in ("pacman-init.service", "livecd-talk.service", "livecd-alsa-unmuter.service"):
+            remove(str((d / l).relative_to(ROOT)))
+
+def pacman_setup():
+    conf = ROOT / "etc/pacman.conf"
+    text = conf.read_text()
+    # The live disc trusts its own files blindly. An installed nOS checks every package against nOS's key.
+    text = re.sub(r"\n# nOS.*?\n\[nos\]\n(?:[^\[\n].*\n?)*", "\n", "\n" + text).strip() if "[nos]" in text else text.rstrip()
+    conf.write_text(text + "\n\n# nOS's own programs: from GitHub when there is a newer build, else from the disc it was installed with\n[nos]\nSigLevel = Required\nInclude = /etc/pacman.d/nos-mirrorlist\n")
+    inside("pacman-key", "--init")
+    inside("pacman-key", "--populate", "archlinux", "nos")
+    inside("systemctl", "enable", "fstrim.timer", check=False)
+
+def settle_in(p, esp, recovery, root, windows):
+    leave_live()
+    shutil.copyfile(ROOT / "usr/share/nos/defaults/greetd.toml", ROOT / "etc/nos/greetd.toml")
+    for f in ("passwd", "shadow", "group", "gshadow"):
+        at = ROOT / "etc" / f
+        keep = [l for l in at.read_text().splitlines() if not l.startswith("player:")]
+        if f in ("group", "gshadow"):
+            keep = [re.sub(r"(?<=[:,])player(,|$)", "", l).rstrip(",") if "player" in l else l for l in keep]
+        at.write_text("\n".join(keep) + "\n")
+    inside("pwck", "-s", check=False)
+    inside("grpck", "-s", check=False)
+
+    rid, eid = uuid(root), uuid(esp)
+    o = "noatime,compress=zstd:1"
+    write("/etc/fstab", "# Written by the nOS installer\n" + "".join(f"UUID={rid} {at} btrfs {o},subvol={s} 0 0\n" for s, at in (("@", "/"), ("@home", "/home"), ("@log", "/var/log"), ("@cache", "/var/cache"), ("@snapshots", "/.snapshots")))
+          + f"UUID={eid} /boot vfat umask=0077,nofail 0 2\n")
+    write("/etc/hostname", p["host"] + "\n")
+    write("/etc/hosts", f"127.0.0.1 localhost\n::1 localhost\n127.0.1.1 {p['host']}\n")
+    write("/etc/locale.gen", "".join(f"{l}.UTF-8 UTF-8\n" for l in dict.fromkeys(("en_US", p["locale"]))))
+    write("/etc/locale.conf", f"LANG=en_US.UTF-8\n" + ("" if p["locale"] == "en_US" else "".join(f"LC_{x}={p['locale']}.UTF-8\n" for x in ("TIME", "NUMERIC", "MONETARY", "PAPER", "MEASUREMENT"))))
+    inside("locale-gen")
+    remove("/etc/localtime")
+    (ROOT / "etc/localtime").symlink_to(f"/usr/share/zoneinfo/{p['zone']}")
+    maps = [m for m in (ROOT / "usr/share/kbd/keymaps").rglob(f"{p['keyboard']}.map.gz")]
+    write("/etc/vconsole.conf", f"KEYMAP={p['keyboard'] if maps else 'us'}\nFONT=ter-v18n\n")
+    # Windows keeps the computer's own clock on local time, and would be set wrong by us otherwise.
+    write("/etc/adjtime", f"0.0 0 0.0\n0\n{'LOCAL' if windows else 'UTC'}\n")
+    write("/etc/systemd/zram-generator.conf", "[zram0]\nzram-size = min(ram / 2, 8192)\ncompression-algorithm = zstd\n")
+    write("/etc/machine-id", "")
+    write("/etc/sudoers.d/10-wheel", "%wheel ALL=(ALL:ALL) ALL\n", 0o440)
+    write("/etc/pacman.d/mirrorlist", "Server = https://geo.mirror.pkgbuild.com/$repo/os/$arch\nServer = https://mirror.rackspace.com/archlinux/$repo/os/$arch\n")
+    pacman_setup()
+
+    say("person")
+    inside("useradd", "-m", "-U", "-G", "wheel", "-s", "/usr/bin/bash", "-c", p["fullname"], p["user"])
+    run("arch-chroot", ROOT, "chpasswd", stdin=f"{p['user']}:{p['password']}\n", secret=True)
+    line = next(l for l in (ROOT / "etc/passwd").read_text().splitlines() if l.startswith(p["user"] + ":"))
+    uid, gid = (int(x) for x in line.split(":")[2:4])
+    home = ROOT / "home" / p["user"]
+    looks = {k: v for k, v in (p["look"] or {}).items() if k in ("duo", "dark", "sound", "motion", "shape", "color", "face") and isinstance(v, (int, bool))} if isinstance(p["look"], dict) else {}
+    b = lambda k, d: str(bool(looks.get(k, d))).lower()
+    cfg = home / ".config/nos"
+    cfg.mkdir(parents=True, exist_ok=True)
+    (cfg / "settings.conf").write_text(f"[General]\nname={p['fullname']}\nduo={int(looks.get('duo', 0))}\ndark={b('dark', False)}\nsound={b('sound', True)}\nmotion={b('motion', True)}\nwelcomed=true\n\n"
+                                       f"[avatar]\nshape={int(looks.get('shape', 0))}\ncolor={int(looks.get('color', 0))}\nface={int(looks.get('face', 0))}\n")
+    (home / ".config/kxkbrc").write_text(f"[Layout]\nLayoutList={p['keyboard']}\nUse=true\n")
+    run("chown", "-R", f"{uid}:{gid}", home)
+    prof = ROOT / "var/lib/nos/profiles"
+    prof.mkdir(parents=True, exist_ok=True)
+    os.chmod(prof, 0o1777)
+    (prof / f"{uid}.conf").write_text(f"name={p['fullname']}\nshape={int(looks.get('shape', 0))}\ncolor={int(looks.get('color', 0))}\nface={int(looks.get('face', 0))}\nduo={int(looks.get('duo', 0))}\ndark={b('dark', False)}\n")
+    os.chown(prof / f"{uid}.conf", uid, gid)
+    return rid
+
+def graphics():
+    """The graphics cards here, and the makers whose drivers they want (see /usr/lib/nos/graphics)."""
+    try:
+        return json.loads(run("/usr/lib/nos/graphics"))
+    except (Stop, ValueError):
+        return {"cards": [], "makers": []}
+
+def drivers(card):
+    """Vulkan and video decoding for each card that is here, from the disc. Says whether the NVIDIA driver went in."""
+    nvidia_in = False
+    for maker in graphics()["makers"]:
+        extra = sorted(f for f in (ROOT / "usr/share/nos/extra" / maker).glob("*.pkg.tar.*") if not f.name.endswith(".sig"))
+        if not extra:
+            continue
+        try:
+            inside("pacman", "-U", "--noconfirm", "--needed", *["/" + str(f.relative_to(ROOT)) for f in extra])
+            nvidia_in = nvidia_in or maker == "nvidia"
+        except (Stop, subprocess.TimeoutExpired) as e:
+            # The drivers in the kernel and Mesa show a picture too, so an install is not lost over this.
+            log(f"no {maker} drivers: {e}")
+    shutil.rmtree(ROOT / "usr/share/nos/extra", ignore_errors=True)
+    return nvidia_in and card
+
+def start_up(p, esp_uuid, rid, recovery, card, number):
+    hooks = "base udev plymouth autodetect microcode modconf" + ("" if card else " kms") + " keyboard keymap consolefont block filesystems fsck nos-snapshot"
+    write("/etc/mkinitcpio.conf.d/nos.conf", f"MODULES=(btrfs{' nvidia nvidia_modeset nvidia_uvm nvidia_drm' if card else ''})\nHOOKS=({hooks})\nCOMPRESSION=\"zstd\"\n")
+    live = [x for x in ("mkinitcpio-archiso", "livecd-sounds", "syslinux", "memtest86+", "memtest86+-efi", "edk2-shell", "arch-install-scripts", "nos-installer") if inside("pacman", "-Qq", x, check=False).strip()]
+    inside("pacman", "-Rn", "--noconfirm", *live)
+    # Where the menu learns what it needs to know
+    write("/etc/nos/boot.json", json.dumps({"root": rid, "esp": esp_uuid, "recovery": uuid(recovery)}, indent=1) + "\n")
+    mods = [m for m in (ROOT / "usr/lib/modules").iterdir() if (m / "vmlinuz").exists() and (m / "pkgbase").exists()]
+    if not mods:
+        raise Stop("There is no kernel on the disc.")
+    for m in mods:
+        name = (m / "pkgbase").read_text().strip()
+        shutil.copyfile(m / "vmlinuz", ROOT / "boot" / f"vmlinuz-{name}")
+        preset = ROOT / f"etc/mkinitcpio.d/{name}.preset"
+        preset.parent.mkdir(exist_ok=True)
+        preset.write_text(f'ALL_kver="/boot/vmlinuz-{name}"\nPRESETS=(\'default\')\ndefault_image="/boot/initramfs-{name}.img"\n')
+        inside("mkinitcpio", "-p", name)
+    inside("/usr/lib/nos/boot-menu")
+    if not os.environ.get("NOS_NO_NVRAM"):
+        # A second "nOS" from an earlier try would only confuse: drop those that lead nowhere.
+        # and the one for this very partition is made again below.
+        own = esp_uuid.lower()          # boot.json keeps the start-up part by its partition id
+        have = {u.lower() for u in re.findall(r'"partuuid":\s*"([^"]+)"', run("lsblk", "-J", "-o", "PARTUUID"))}
+        for n, name, u in re.findall(r"^Boot([0-9A-Fa-f]{4})\*? (nOS|Windows Boot Manager)\t.*?GPT,([0-9a-fA-F-]{36})", run("efibootmgr", check=False), re.M):
+            # Ours from an earlier try, and Windows when it was replaced: entries that lead nowhere.
+            if u.lower() not in have or (name == "nOS" and u.lower() == own):
+                run("efibootmgr", "-b", n, "-B", check=False)
+        run("efibootmgr", "-c", "-d", p["disk"], "-p", str(number), "-L", "nOS", "-l", r"\EFI\nos\limine.efi")
+
+def recovery_copy(recovery):
+    global MEDIUM
+    if not (MEDIUM / "nos/x86_64/airootfs.sfs").exists():
+        # It was let go of. Look at it again, without changing anything on it.
+        again = LOG.parent / "medium"
+        again.mkdir(exist_ok=True)
+        for dev in medium():
+            if subprocess.run(["mount", "-o", "ro", dev, again], capture_output=True).returncode == 0:
+                MEDIUM = again
+                break
+    src = MEDIUM / "nos"
+    if not (src / "x86_64/airootfs.sfs").exists():
+        log("no recovery: the disc's own files are not there")
+        return False
+    at = ROOT.parent / "recovery"
+    mount(recovery, at)
+    total = int(run("du", "-sB1", src).split()[0])
+    p = subprocess.Popen(["cp", "-r", "--no-preserve=ownership", src, at])
+    while p.poll() is None:
+        say("recovery", min(0.99, shutil.disk_usage(at).used / total))
+        time.sleep(1)
+    if p.returncode:
+        raise Stop("The recovery copy could not be written.")
+    boot = src / "boot/x86_64"
+    k = next(boot.glob("vmlinuz-*"))
+    (ROOT / "boot/recovery").mkdir(exist_ok=True)
+    shutil.copyfile(k, ROOT / "boot/recovery/vmlinuz")
+    shutil.copyfile(boot / f"initramfs-{k.name.removeprefix('vmlinuz-')}.img", ROOT / "boot/recovery/initramfs.img")
+    # It must read back the way it is on the disc.
+    sums = [hashlib.file_digest(open(f, "rb"), "sha256").hexdigest() for f in (src / "x86_64/airootfs.sfs", at / "nos/x86_64/airootfs.sfs")]
+    if sums[0] != sums[1]:
+        raise Stop("The recovery copy does not match the disc. One of the two is damaged.")
+    run("umount", at)
+    return True
+
+def install(plan):
+    p = check(plan)
+    LOG.parent.mkdir(parents=True, exist_ok=True)
+    LOG.write_text("")
+    say("check")
+    d = find(p)
+    log(f"disk {d['path']} {d['name']} mode {p['mode']}")
+    # Windows left on another disk still keeps the clock on local time. Replaced Windows does not.
+    windows, card = any(x["windows"] for x in probe()["disks"] if x["path"] != d["path"] or p["mode"] != "replace"), nvidia()
+    written = False
+    try:
+        unmount()
+        say("partition")
+        written = True
+        esp, recovery, root, esp_uuid = partition(p)
+        say("format")
+        format_all(esp, recovery, root)
+        copy()
+        say("settings")
+        rid = settle_in(p, esp, recovery, root, windows)
+        say("drivers")
+        card = drivers(card)
+        say("recovery", 0)
+        if not recovery_copy(recovery):
+            say("recovery", 1, missing=True)
+        say("startup")
+        number = int(re.search(r"(\d+)$", esp).group(1))
+        start_up(p, esp_uuid, rid, recovery, card, number)
+        shutil.copyfile(LOG, ROOT / "var/log/nos-install.log")
+        os.chmod(ROOT / "var/log/nos-install.log", 0o600)
+        say("finish")
+        run("sync")
+    finally:
+        unmount()
+    say("done", nvidia=card)
+
+# What an installed nOS keeps when it is put in again: who is on it, how it is set up, and its networks.
+CARRY = ["etc/passwd", "etc/shadow", "etc/group", "etc/gshadow", "etc/subuid", "etc/subgid", "etc/hostname", "etc/hosts", "etc/locale.gen", "etc/locale.conf", "etc/localtime",
+         "etc/vconsole.conf", "etc/adjtime", "etc/fstab", "etc/machine-id", "etc/nos", "etc/sudoers.d/10-wheel", "etc/systemd/zram-generator.conf", "etc/NetworkManager/system-connections",
+         "etc/pacman.d/mirrorlist", "var/lib/nos/profiles", "var/lib/bluetooth", "etc/greetd/nos.toml"]
+
+def reinstall(plan):
+    """Puts nOS in again on the disk it is already on. Everyone's files (@home) stay. The old system is kept as a snapshot."""
+    u = plan.get("root") if isinstance(plan, dict) else None
+    if not isinstance(u, str) or not re.fullmatch(r"[0-9A-Fa-f-]{36}", u):
+        raise Stop("That is not an nOS to put in again.")
+    LOG.parent.mkdir(parents=True, exist_ok=True)
+    LOG.write_text("")
+    say("check")
+    dev = run("blkid", "-o", "device", "-t", f"UUID={u}", check=False).split()
+    if not dev or run("blkid", "-s", "TYPE", "-o", "value", dev[0]).strip() != "btrfs":
+        raise Stop("That nOS is not there.")
+    root, top = dev[0], ROOT.parent / "top"
+    unmount()
+    mount(root, top, "subvolid=5")
+    written = False
+    try:
+        conf = json.loads((top / "@/etc/nos/boot.json").read_text())
+        if conf.get("root") != u or not (top / "@home").is_dir() or not (top / "@snapshots").is_dir():
+            raise Stop("This does not look like an nOS that this can put in again.")
+        esp = run("blkid", "-o", "device", "-t", f"PARTUUID={conf['esp']}", check=False).split()
+        recovery = run("blkid", "-o", "device", "-t", f"UUID={conf['recovery']}", check=False).split()
+        if not esp or not recovery:
+            raise Stop("Its start-up or recovery part is missing, so it can't be put in again here.")
+        esp, recovery = esp[0], recovery[0]
+        card = nvidia()
+        windows = any(d["windows"] for d in probe()["disks"])
+        say("snapshot")
+        # The old system becomes a snapshot, with the kernels it started with.
+        sid = time.strftime("%Y%m%d-%H%M%S")
+        boot = ROOT.parent / "esp"
+        mount(esp, boot, "umask=0077")
+        ks = sorted(k for k in boot.glob("vmlinuz-*") if (boot / f"initramfs-{k.name[8:]}.img").exists())
+        kset = ""
+        if ks:
+            files = [f for k in ks for f in (k, boot / f"initramfs-{k.name[8:]}.img")]
+            kset = hashlib.sha256("".join(f.name + str(f.stat().st_size) for f in files).encode()).hexdigest()[:16]
+            if not (boot / "old" / kset).is_dir():
+                (boot / "old" / (kset + ".part")).mkdir(parents=True, exist_ok=True)
+                for f in files:
+                    shutil.copyfile(f, boot / "old" / (kset + ".part") / f.name)
+                os.rename(boot / "old" / (kset + ".part"), boot / "old" / kset)
+        run("umount", boot)
+        (top / "@snapshots" / sid).mkdir(mode=0o700)
+        old = top / "@snapshots" / sid / "root"
+        written = True
+        os.rename(top / "@", old)
+        run("btrfs", "subvolume", "create", top / "@")
+        (old / "var/lib/pacman/db.lck").unlink(missing_ok=True)
+        (top / "@snapshots" / f"{sid}.json").write_text(json.dumps({"id": sid, "at": int(time.time()), "kind": "back", "what": "Before putting nOS in again", "set": kset,
+                                                                    "kernels": [k.name for k in ks]}))
+        run("btrfs", "property", "set", old, "ro", "true")
+        o = ("noatime", "compress=zstd:1")
+        mount(root, ROOT, *o, "subvol=@")
+        for s, at in (("@home", "home"), ("@log", "var/log"), ("@cache", "var/cache"), ("@snapshots", ".snapshots")):
+            mount(root, ROOT / at, *o, f"subvol={s}")
+        mount(esp, ROOT / "boot", "umask=0077")
+        copy()
+        say("settings")
+        leave_live()
+        for c in CARRY:
+            src, dst = old / c, ROOT / c
+            if not src.exists() and not src.is_symlink():
+                continue
+            if dst.is_dir() and not dst.is_symlink():
+                shutil.rmtree(dst)
+            elif dst.exists() or dst.is_symlink():
+                dst.unlink()
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            if src.is_dir() and not src.is_symlink():
+                shutil.copytree(src, dst, symlinks=True)
+            else:
+                shutil.copy2(src, dst, follow_symlinks=False)
+        inside("locale-gen", check=False)
+        pacman_setup()
+        say("drivers")
+        card = drivers(card)
+        say("startup")
+        disk = "/dev/" + run("lsblk", "-no", "PKNAME", esp).strip()
+        number = int(re.search(r"(\d+)$", esp).group(1))
+        start_up({"disk": disk}, conf["esp"], u, recovery, card, number)
+        shutil.copyfile(LOG, ROOT / "var/log/nos-install.log")
+        os.chmod(ROOT / "var/log/nos-install.log", 0o600)
+        say("finish")
+        run("sync")
+    except Stop:
+        if written:
+            log("reinstall stopped part way; the old system is the newest snapshot")
+            raise Stop("It stopped part way. The old nOS is kept as the newest snapshot: pick it under Snapshots when the computer starts.")
+        raise
+    finally:
+        unmount()
+    say("done", nvidia=card)
+
+def main():
+    os.umask(0o022)
+    if os.geteuid():
+        print(json.dumps({"error": "This needs to run as the administrator."}))
+        return 1
+    LOG.parent.mkdir(parents=True, exist_ok=True)
+    os.chmod(LOG.parent, 0o700)
+    what = sys.argv[1] if len(sys.argv) > 1 else ""
+    try:
+        if what == "probe":
+            print(json.dumps(probe()))
+        elif what == "install":
+            install(json.loads(sys.stdin.read()))
+        elif what == "reinstall":
+            reinstall(json.loads(sys.stdin.read()))
+        else:
+            print(__doc__)
+            return 2
+    except Stop as e:
+        log("STOP " + str(e))
+        print(json.dumps({"error": str(e)}), flush=True)
+        return 1
+    except Exception:
+        log(traceback.format_exc())
+        print(json.dumps({"error": "Something unexpected went wrong. The details are in /run/nos-install/log."}), flush=True)
+        return 1
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main())

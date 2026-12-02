@@ -1,0 +1,55 @@
+pkgname=nos-shell
+pkgver=0.17.0
+pkgrel=1
+pkgdesc='nOS desktop shell'
+arch=(x86_64)
+license=(MIT)
+depends=(quickshell kwin aurorae kglobalaccel kservice layer-shell-qt qt6-wayland qt6-svg qt6-declarative
+         ttf-nunito ttf-dejavu breeze-icons breeze-cursors foot
+         greetd greetd-agreety kscreenlocker libplasma plymouth
+         pipewire pipewire-audio pipewire-pulse wireplumber rtkit upower xorg-xwayland networkmanager polkit libkscreen gsettings-desktop-schemas glib2 dconf)
+makedepends=(cmake ninja extra-cmake-modules plasma-wayland-protocols python librsvg)
+backup=(etc/xdg/kwinrc etc/xdg/kscreenlockerrc etc/nos/greetd.toml)
+options=(!debug)
+
+build() {
+  cmake -S "$startdir/plugin" -B "$srcdir/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -Wno-author
+  cmake --build "$srcdir/build"
+  mkdir -p "$srcdir/wav"
+  python "$startdir/sounds/make.py" "$srcdir/wav"
+  mkdir -p "$srcdir/splash"
+  local l
+  for l in n o s; do rsvg-convert -w 320 -h 320 "$startdir/plymouth/$l.svg" -o "$srcdir/splash/$l.png"; done
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install "$srcdir/build"
+  cd "$startdir"
+  local q="$pkgdir/usr/lib/qt6/qml/Nos"
+  install -Dm644 core/qmldir core/*.qml -t "$q/Core"
+  install -Dm644 plugin/qmldir-windows "$q/Windows/qmldir"
+  install -Dm644 shell/*.qml -t "$pkgdir/usr/share/nos/shell"
+  install -Dm644 "$srcdir"/wav/*.wav -t "$pkgdir/usr/share/nos/sounds"
+  local d="$pkgdir/usr/share/kwin/decorations/kwin4_decoration_qml_nos"
+  install -Dm644 decoration/metadata.json -t "$d"
+  install -Dm644 decoration/contents/ui/*.qml -t "$d/contents/ui"
+  install -Dm755 session/nos-session "$pkgdir/usr/bin/nos-session"
+  install -Dm755 session/start-shell "$pkgdir/usr/lib/nos/start-shell"
+  install -Dm644 session/nos-shell.desktop -t "$pkgdir/usr/share/applications"
+  install -Dm644 session/nos-applications.menu -t "$pkgdir/etc/xdg/menus"
+  install -Dm644 session/kwinrc -t "$pkgdir/etc/xdg"
+  install -Dm644 session/60-nos-fonts.conf -t "$pkgdir/usr/share/fontconfig/conf.avail"
+  # Login, lock and boot
+  install -Dm644 greeter/*.qml -t "$pkgdir/usr/share/nos/greeter"
+  install -Dm755 session/greeter "$pkgdir/usr/lib/nos/greeter"
+  install -Dm644 session/greetd.toml -t "$pkgdir/etc/nos"
+  install -Dm644 session/greetd.toml "$pkgdir/usr/share/nos/defaults/greetd.toml"
+  install -Dm644 session/greetd-nos.conf "$pkgdir/usr/lib/systemd/system/greetd.service.d/nos.conf"
+  install -Dm644 session/nos-tmpfiles.conf "$pkgdir/usr/lib/tmpfiles.d/nos.conf"
+  install -Dm644 session/kscreenlockerrc session/plasmashellrc -t "$pkgdir/etc/xdg"
+  install -Dm644 lock/metadata.json -t "$pkgdir/usr/share/plasma/shells/org.nos.shell"
+  install -Dm644 lock/contents/lockscreen/*.qml -t "$pkgdir/usr/share/plasma/shells/org.nos.shell/contents/lockscreen"
+  install -Dm644 plymouth/nos.plymouth plymouth/nos.script "$srcdir"/splash/*.png -t "$pkgdir/usr/share/plymouth/themes/nos"
+  mkdir -p "$pkgdir/usr/share/fontconfig/conf.default"
+  ln -s ../conf.avail/60-nos-fonts.conf "$pkgdir/usr/share/fontconfig/conf.default/60-nos-fonts.conf"
+}

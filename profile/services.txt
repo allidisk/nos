@@ -1,0 +1,9 @@
+# target unit  (the build turns these into links: NTFS cannot store them)
+multi-user.target NetworkManager.service
+network-online.target NetworkManager-wait-online.service
+multi-user.target systemd-resolved.service
+sysinit.target systemd-timesyncd.service
+multi-user.target pacman-init.service
+multi-user.target livecd-talk.service
+sound.target livecd-alsa-unmuter.service
+graphical.target greetd.service

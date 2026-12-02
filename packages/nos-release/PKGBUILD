@@ -1,0 +1,16 @@
+pkgname=nos-release
+pkgver=0.6.0
+pkgrel=1
+pkgdesc='nOS identity'
+arch=(any)
+license=(MIT)
+depends=(filesystem coreutils)
+source=(os-release issue nos-release.hook)
+sha256sums=(SKIP SKIP SKIP)   # local files, shipped next to this PKGBUILD
+
+package() {
+  install -Dm644 os-release "$pkgdir/usr/lib/nos/os-release"
+  install -Dm644 issue "$pkgdir/usr/lib/nos/issue"
+  # The filesystem package owns the live copies, so put ours back each time it is installed or upgraded.
+  install -Dm644 nos-release.hook "$pkgdir/usr/share/libalpm/hooks/90-nos-release.hook"
+}

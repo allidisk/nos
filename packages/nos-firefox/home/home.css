@@ -1,0 +1,77 @@
+/* --nos-* come from the person's nOS settings, written by firefox-style into userContent.css. These are the fallbacks. */
+:root {
+  color-scheme: light dark;
+  --a: var(--nos-a, #00b8a3);
+  --b: var(--nos-b, #ffc833);
+  --ink: light-dark(#26282e, #f3f4f6);
+  --soft: light-dark(#646873, #a8adb9);
+  --bg: light-dark(#e9eaec, #24262b);
+  --card: light-dark(#ffffff, #32353c);
+  --well: light-dark(#f1f2f4, #292c32);
+  --on: #16181c;
+  --cell: clamp(104px, min(21vh, 13vw), 190px);
+  --gap: 16px;
+  --spring: cubic-bezier(.34, 1.56, .64, 1);
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 700 15px "Nunito", sans-serif; overflow: hidden auto; }
+#backdrop { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; }
+#backdrop .a { fill: var(--a); }
+#backdrop .b { fill: var(--b); }
+#backdrop .c { fill: var(--card); }
+main { min-height: 100%; padding: clamp(18px, 4vh, 44px) 48px 14px; display: flex; flex-direction: column; animation: rise .26s cubic-bezier(.2, .8, .3, 1); }
+@keyframes rise { from { opacity: 0; transform: translateY(28px); } }
+header { display: flex; justify-content: space-between; align-items: flex-start; }
+#clock { font-size: clamp(48px, 13vh, 92px); font-weight: 900; line-height: 1; letter-spacing: -.02em; }
+#date { font-size: clamp(16px, 3vh, 20px); margin-top: 6px; }
+#me { display: flex; align-items: center; gap: 12px; padding: 6px 8px 6px 22px; background: var(--card); border-radius: 22px; font-size: 18px; font-weight: 900; }
+#face svg { display: block; width: 48px; height: 48px; }
+
+#find { display: flex; align-items: center; gap: 12px; width: min(680px, 100%); height: 60px; margin: clamp(14px, 4vh, 40px) 0; padding: 0 8px 0 22px; background: var(--card); border: 4px solid transparent; border-radius: 30px; }
+#find:focus-within { border-color: var(--a); }
+#find svg { width: 24px; height: 24px; flex: none; fill: none; stroke: var(--soft); stroke-width: 2.6; stroke-linecap: round; }
+input { font: inherit; color: var(--ink); background: none; border: 0; outline: 0; min-width: 0; }
+#find input { flex: 1; font-size: 18px; }
+input::placeholder { color: var(--soft); opacity: 1; }
+button { font: 800 15px "Nunito", sans-serif; color: var(--ink); background: var(--well); border: 0; border-radius: 14px; height: 46px; padding: 0 20px; cursor: pointer; transition: transform .12s var(--spring); }
+button:hover { transform: scale(1.04); }
+button:active { transform: scale(.94); }
+#find button { height: 40px; border-radius: 20px; background: var(--a); color: var(--on); }
+.strong { background: var(--a); color: var(--on); }
+
+/* Two rows of blocks, like Home. The first two are double width. */
+#tiles { display: grid; grid-auto-flow: column dense; grid-template-rows: repeat(2, var(--cell)); grid-auto-columns: var(--cell); gap: var(--gap); padding: 12px; margin: auto -48px 0 -12px; overflow-x: auto; scrollbar-width: none; }
+.tile { position: relative; border-radius: 18px; color: var(--on); text-decoration: none; background: var(--tile); transition: transform .12s var(--spring); outline: 0; cursor: pointer; padding: 0; height: auto; text-align: start; user-select: none; }
+.tile.wide { grid-column: span 2; }
+.tile:hover, .tile:focus-visible { transform: scale(1.04); z-index: 2; }
+.tile:active { transform: scale(.95); }
+.tile::after { content: ""; position: absolute; inset: -7px; border: 4px solid transparent; border-radius: 24px; pointer-events: none; }
+.tile:hover::after { border-color: var(--ink); }
+.tile:focus-visible::after { border-color: var(--a); animation: glow 1.8s infinite alternate; }
+@keyframes glow { to { border-color: var(--b); } }
+.tile .name { position: absolute; left: 15px; right: 15px; top: 11px; font-size: 17px; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile .mark { position: absolute; right: 13px; bottom: 13px; width: 44%; aspect-ratio: 1; max-width: calc(var(--cell) * .46); border-radius: 14px; display: grid; place-items: center; background: #fff; font-size: calc(var(--cell) * .27); font-weight: 900; }
+.tile .mark img { width: 62%; height: 62%; object-fit: contain; }
+.tile .pen { position: absolute; left: 11px; bottom: 11px; width: 34px; height: 34px; padding: 8px; border-radius: 11px; background: #ffffffb0; opacity: 0; }
+.tile:hover .pen, .tile:focus-within .pen { opacity: 1; }
+.pen svg, .add svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.tile.over { transform: scale(.93); }
+.add { background: var(--card); color: var(--ink); display: grid; place-items: center; }
+.add svg { width: 34%; height: 34%; }
+#hint { text-align: right; height: 20px; margin: 4px 0 0; color: var(--soft); }
+
+dialog { border: 0; border-radius: 22px; padding: 0; background: var(--card); color: var(--ink); width: min(460px, calc(100vw - 40px)); }
+dialog::backdrop { background: #1b1e2888; }
+#card { padding: 28px; display: flex; flex-direction: column; gap: 14px; }
+h2 { margin: 0 0 4px; font-size: 22px; font-weight: 900; text-align: center; }
+label { display: flex; flex-direction: column; gap: 6px; color: var(--soft); }
+label input { height: 48px; padding: 0 16px; border: 3px solid transparent; border-radius: 14px; background: var(--well); font-size: 16px; }
+label input:focus { border-color: var(--a); }
+#oops { margin: 0; min-height: 20px; color: light-dark(#b3321f, #ff9d8d); }
+.row { display: flex; gap: 10px; }
+.row span { flex: 1; }
+button:focus-visible { outline: 4px solid var(--b); outline-offset: 2px; }
+[hidden] { display: none; }
+.still *, .still { animation: none !important; transition: none !important; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

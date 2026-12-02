@@ -1,0 +1,11 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = filesystem
+Target = nos-release
+
+[Action]
+Description = Applying nOS identity...
+When = PostTransaction
+Exec = /bin/sh -c "install -m644 /usr/lib/nos/os-release /usr/lib/os-release && install -m644 /usr/lib/nos/issue /etc/issue"

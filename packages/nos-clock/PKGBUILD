@@ -1,0 +1,26 @@
+pkgname=nos-clock
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='nOS alarms, timers, stopwatch and world clock'
+arch=(x86_64)
+license=(GPL-3.0-or-later)
+depends=(nos-shell pipewire qt6-base qt6-declarative qt6-svg tzdata)
+makedepends=(cmake ninja python)
+options=(!debug)
+
+build() {
+  cmake -S "$startdir" -B "$srcdir/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -Wno-author
+  cmake --build "$srcdir/build"
+  mkdir -p "$srcdir/wav"
+  python "$startdir/sounds/make.py" "$srcdir/wav"
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install "$srcdir/build"
+  cd "$startdir/data"
+  install -Dm644 org.nos.Clock.desktop -t "$pkgdir/usr/share/applications"
+  install -Dm644 org.nos.Clock.svg -t "$pkgdir/usr/share/icons/hicolor/scalable/apps"
+  install -Dm644 org.nos.Clock.service -t "$pkgdir/usr/share/dbus-1/services"
+  install -Dm644 nos-clockd.service -t "$pkgdir/usr/lib/systemd/user"
+  install -Dm644 "$srcdir"/wav/*.wav -t "$pkgdir/usr/share/nos/clock"
+}

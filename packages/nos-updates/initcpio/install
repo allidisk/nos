@@ -1,0 +1,9 @@
+#!/bin/bash
+build() {
+    add_module overlay
+    add_module btrfs
+    add_runscript
+}
+help() {
+    echo "Lets nOS start from a snapshot. Nothing that changes while doing so is kept, except people's own files."
+}

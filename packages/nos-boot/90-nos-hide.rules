@@ -1,0 +1,3 @@
+# nOS's own start-up and recovery parts are not drives to open: keep them out of file managers.
+ENV{ID_FS_LABEL}=="NOS_START|NOS_RECOVERY", ENV{UDISKS_IGNORE}="1"
+ENV{ID_PART_ENTRY_NAME}=="nOS start|nOS recovery", ENV{UDISKS_IGNORE}="1"

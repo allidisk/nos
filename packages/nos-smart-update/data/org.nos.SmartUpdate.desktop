@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=nOS Smart Update
+GenericName=Updates
+Comment=Keep nOS, its drivers and its firmware up to date
+Exec=nos-smart-update
+Icon=org.nos.SmartUpdate
+Categories=System;Settings;
+Keywords=update;upgrade;driver;firmware;nvidia;snapshot;rollback;
+StartupWMClass=org.nos.SmartUpdate

@@ -1,0 +1,3 @@
+# Where nOS's own packages come from. Written by the build (build/release.conf).
+Server = https://github.com/allidisk/nos/releases/latest/download
+Server = file:///var/lib/nos/repo

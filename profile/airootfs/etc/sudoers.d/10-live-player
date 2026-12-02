@@ -1,0 +1,2 @@
+# Live image only. The installer must not copy this file.
+player ALL=(ALL:ALL) NOPASSWD: ALL

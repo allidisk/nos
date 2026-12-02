@@ -1,0 +1,161 @@
+#!/usr/bin/env python3
+"""Looks for updates, and whether it is safe to put them in now, without changing anything. Runs as whoever is signed in.
+Prints one JSON object. With --quietly it only speaks up when there is something, and then at most once a week."""
+import json, os, pathlib, re, subprocess, sys, time, urllib.request, xml.etree.ElementTree as ET
+from email.utils import parsedate_to_datetime
+
+P = pathlib.Path
+home = P(os.environ.get("XDG_CACHE_HOME") or P.home() / ".cache") / "nos"
+home.mkdir(parents=True, exist_ok=True)
+db = home / "updates-db"
+env = {**os.environ, "LANG": "C.UTF-8"}
+
+# What a package is, for showing them in groups. All of them still go in together: Arch only works whole.
+DRIVERS = re.compile(r"^(nvidia.*|lib32-nvidia.*|libva-.*|mesa.*|lib32-mesa.*|vulkan-.*|lib32-vulkan-.*|linux-firmware.*|.*-ucode|sof-firmware|alsa-firmware|egl-.*|opencl-.*|xf86-video-.*|fwupd.*|bluez.*|wireless-regdb)$")
+KERNELS = re.compile(r"^linux(-lts|-zen|-hardened)?(-headers)?$")
+
+def run(*cmd, timeout=120):
+    return subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=timeout)
+
+def sync():
+    """A private copy of the package lists, brought up to date, so the system's own stay untouched."""
+    db.mkdir(exist_ok=True)
+    local = db / "local"
+    if not local.is_symlink():
+        local.unlink(missing_ok=True) if local.exists() and not local.is_dir() else None
+        local.symlink_to("/var/lib/pacman/local")
+    r = run("fakeroot", "--", "pacman", "-Sy", "--dbpath", str(db), "--logfile", "/dev/null", "--disable-sandbox", timeout=240)
+    return r.returncode == 0
+
+def packages():
+    r = run("pacman", "-Sup", "--dbpath", str(db), "--logfile", "/dev/null", "--print-format", "%r %n %v %s")
+    have = dict(l.split() for l in run("pacman", "-Q").stdout.splitlines() if len(l.split()) == 2)
+    out = []
+    for l in r.stdout.splitlines():
+        w = l.split()
+        if len(w) != 4 or not w[3].isdigit():
+            continue
+        repo, name, new, size = w
+        group = "nos" if repo == "nos" else "kernel" if KERNELS.match(name) else "drivers" if DRIVERS.match(name) else "system"
+        out.append({"name": name, "old": have.get(name, ""), "new": new, "size": int(size), "group": group})
+    return out, r.returncode == 0
+
+def last_update():
+    """When nOS was last updated as a whole, from pacman's own log."""
+    try:
+        with open("/var/log/pacman.log", errors="replace") as f:
+            stamps = [m[1] for m in re.finditer(r"^\[([0-9T:+-]+)\] \[PACMAN\] starting full system upgrade", f.read(), re.M)]
+        from datetime import datetime
+        if stamps:
+            return datetime.fromisoformat(stamps[-1]).timestamp()
+        # Never updated yet: then since it was installed.
+        return P("/var/log/nos-install.log").stat().st_mtime
+    except (OSError, ValueError):
+        return 0
+
+def news(since):
+    """Arch's announcements since then. They are how Arch says when an update needs a step by hand."""
+    try:
+        req = urllib.request.Request("https://archlinux.org/feeds/news/", headers={"User-Agent": "nOS-update-check"})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            root = ET.fromstring(r.read())
+    except Exception:
+        return None
+    out = []
+    for it in root.iter("item"):
+        try:
+            at = parsedate_to_datetime(it.findtext("pubDate")).timestamp()
+        except (TypeError, ValueError):
+            continue
+        if at > since:
+            out.append({"title": (it.findtext("title") or "").strip(), "link": (it.findtext("link") or "").strip(), "at": int(at)})
+    return out[:6]
+
+def graphics():
+    """The graphics cards in this computer, and which driver each one uses."""
+    cards = []
+    for d in sorted(P("/sys/bus/pci/devices").glob("*")):
+        try:
+            if not (d / "class").read_text().startswith("0x03"):
+                continue
+            vendor = (d / "vendor").read_text().strip()
+            driver = (d / "driver").resolve().name if (d / "driver").exists() else ""
+        except OSError:
+            continue
+        name = ""
+        r = run("lspci", "-mm", "-s", d.name.split(":", 1)[1])
+        m = re.findall(r'"([^"]*)"', r.stdout)
+        if len(m) >= 3:
+            name = re.sub(r"^.*\[(.+)\]$", r"\1", m[2]) or m[2]
+            maker = {"0x10de": "NVIDIA", "0x1002": "AMD", "0x8086": "Intel"}.get(vendor, m[1].split()[0])
+            name = name if name.startswith(maker) else f"{maker} {name}"
+        cards.append({"name": name or "Graphics", "vendor": vendor, "driver": driver})
+    return cards
+
+def power():
+    """None when it does not matter (no battery, or plugged in), otherwise how full the battery is."""
+    for b in P("/sys/class/power_supply").glob("*"):
+        try:
+            if (b / "type").read_text().strip() == "Battery" and (b / "status").read_text().strip() == "Discharging":
+                return int((b / "capacity").read_text())
+        except (OSError, ValueError):
+            pass
+    return None
+
+def room(path):
+    v = os.statvfs(path)
+    return v.f_bavail * v.f_frsize
+
+def restart_needed():
+    """The kernel that is running was replaced, so new hardware support waits for a restart."""
+    return not P("/usr/lib/modules", os.uname().release, "kernel").is_dir()
+
+try:
+    gfx = json.loads(run("/usr/lib/nos/graphics").stdout)
+except ValueError:
+    gfx = {"cards": [], "makers": [], "missing": [], "missingMakers": []}
+out = {"updates": [], "size": 0, "error": "", "news": [], "cards": graphics(), "graphics": gfx, "battery": power(), "restart": restart_needed(),
+       "space": room("/"), "nvidia": {"installed": run("pacman", "-Qq", "nvidia-open").returncode == 0 or run("pacman", "-Qq", "nvidia").returncode == 0}, "checks": []}
+if not P("/etc/nos/boot.json").exists():
+    out["error"] = "live"
+elif not sync():
+    out["error"] = "offline"
+else:
+    out["updates"], ok = packages()
+    out["size"] = sum(u["size"] for u in out["updates"])
+    names = {u["name"] for u in out["updates"]}
+    n = news(last_update())
+    out["news"] = n or []
+    # What would make it unwise to go ahead right now
+    checks = out["checks"]
+    if n is None:
+        checks.append({"ok": True, "text": "Arch's announcements could not be read. Updating is still fine."})
+    elif n:
+        checks.append({"ok": False, "id": "news", "text": "Arch posted news since the last update. Read it before updating."})
+    else:
+        checks.append({"ok": True, "text": "No news from Arch that asks for anything by hand."})
+    kernel_new = any(u["group"] == "kernel" for u in out["updates"])
+    if out["nvidia"]["installed"] and kernel_new and not names & {"nvidia-open", "nvidia", "nvidia-utils"}:
+        # The NVIDIA driver is built for one kernel. Arch updates both at once, so a new kernel alone means the driver is on its way.
+        checks.append({"ok": False, "id": "nvidia", "hard": True, "text": "A new kernel is out, but its NVIDIA driver isn't yet. Wait a day, so the picture doesn't go."})
+    elif out["nvidia"]["installed"]:
+        checks.append({"ok": True, "text": "The NVIDIA driver and the kernel go together."})
+    need = out["size"] * 3 + 2 * 2**30
+    if out["updates"] and out["space"] < need:
+        checks.append({"ok": False, "id": "space", "hard": True, "text": f"Not enough free space. Free up {round((need - out['space']) / 1e9, 1)} GB first."})
+    elif out["updates"]:
+        checks.append({"ok": True, "text": "Enough free space, for the update and a snapshot."})
+    if out["battery"] is not None and out["battery"] < 30:
+        checks.append({"ok": False, "id": "power", "hard": True, "text": f"The battery is at {out['battery']}%. Plug in first."})
+    elif out["battery"] is not None:
+        checks.append({"ok": True, "text": "Battery is fine, but plugging in is better."})
+    if not ok:
+        out["error"] = "conflict"
+print(json.dumps(out))
+
+if "--quietly" in sys.argv and out["updates"]:
+    told = home / "updates-told"
+    if not told.exists() or time.time() - told.stat().st_mtime > 7 * 86400 - 3600:
+        told.touch()
+        n = len(out["updates"])
+        subprocess.run(["notify-send", "-a", "nOS Smart Update", "-i", "org.nos.SmartUpdate", "Updates for nOS", f"{n} part{'s' if n > 1 else ''} of nOS can be updated. Open Smart Update when it suits you."])

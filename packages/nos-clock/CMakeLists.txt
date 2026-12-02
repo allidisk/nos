@@ -1,0 +1,21 @@
+cmake_minimum_required(VERSION 3.25)
+project(nos-clock CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_AUTOMOC ON)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Qml Quick DBus)
+add_executable(clockd src/clockd.cpp src/keeper.cpp src/keeper.h)
+target_link_libraries(clockd PRIVATE Qt6::Core Qt6::DBus)
+install(TARGETS clockd DESTINATION lib/nos)
+
+add_executable(nos-clock src/main.cpp src/world.cpp src/world.h)
+qt_add_resources(nos-clock ui PREFIX /clock BASE qml FILES qml/Main.qml qml/Alarms.qml qml/AlarmEdit.qml qml/Timers.qml qml/Stopwatch.qml qml/WorldPage.qml qml/Dial.qml qml/Wheel.qml)
+target_link_libraries(nos-clock PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::DBus)
+install(TARGETS nos-clock DESTINATION bin)
+
+# Not installed. Build with -DTESTS=ON (see build/test-clock.sh).
+option(TESTS "Build the clock test" OFF)
+if(TESTS)
+  add_executable(clocktest test/clocktest.cpp src/keeper.cpp src/keeper.h)
+  target_include_directories(clocktest PRIVATE src)
+  target_link_libraries(clocktest PRIVATE Qt6::Core)
+endif()

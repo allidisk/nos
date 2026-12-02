@@ -1,0 +1,23 @@
+pkgname=tinker
+pkgver=0.2.0
+pkgrel=1
+pkgdesc='nOS terminal'
+arch=(x86_64)
+license=(MIT)
+depends=(nos-shell qmltermwidget qt6-declarative ttf-jetbrains-mono)
+makedepends=(cmake ninja python)
+options=(!debug)
+
+build() {
+  cmake -S "$startdir" -B "$srcdir/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -Wno-author
+  cmake --build "$srcdir/build"
+  mkdir -p "$srcdir/schemes"
+  python "$startdir/data/schemes.py" "$srcdir/schemes"
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install "$srcdir/build"
+  install -Dm644 "$srcdir"/schemes/*.colorscheme -t "$pkgdir/usr/lib/qt6/qml/QMLTermWidget/color-schemes"
+  install -Dm644 "$startdir/data/org.nos.Tinker.desktop" -t "$pkgdir/usr/share/applications"
+  install -Dm644 "$startdir/data/org.nos.Tinker.svg" -t "$pkgdir/usr/share/icons/hicolor/scalable/apps"
+}

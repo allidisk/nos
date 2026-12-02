@@ -1,0 +1,182 @@
+#!/usr/bin/env python3
+"""Gives Firefox's toolbar the person's nOS colors. Firefox reads this when it starts.
+
+Only ever touches chrome/userChrome.css and userContent.css, and only if nOS wrote them or they do not exist: anyone's own file is left alone.
+"""
+import configparser, json, os, pathlib, re, sys, time, uuid
+
+MARK = "/* Written by nOS. Delete this line and nOS will leave the file alone. */"
+DUOS = [("#00b8a3", "#ffc833"), ("#ff8a5c", "#ffd9e3"), ("#7ccb3f", "#ff9eb5"), ("#5aa9ff", "#ffe04a"), ("#a98bff", "#b9e94a"), ("#9aa5b8", "#f2b880")]
+HOME = "home@nos.invalid"
+home = pathlib.Path.home()
+config = pathlib.Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
+
+
+def settings():
+    ini = configparser.ConfigParser(strict=False, interpolation=None)
+    try:
+        ini.read(config / "nos/settings.conf")
+    except (configparser.Error, UnicodeDecodeError):
+        ini = configparser.ConfigParser()
+    return ini
+
+
+def number(section, key, fallback=0):
+    try:
+        return int(settings().get(section, key, fallback=fallback))
+    except ValueError:
+        return fallback
+
+
+def colors():
+    return DUOS[max(0, min(len(DUOS) - 1, number("General", "duo")))]
+
+
+def person():
+    raw = settings().get("General", "name", fallback="Player").strip()
+    if len(raw) > 1 and raw[0] == raw[-1] == '"':
+        raw = raw[1:-1]
+    # The settings file writes other letters as \xNNNN.
+    name = re.sub(r"\\x([0-9a-fA-F]{1,4})|\\(.)", lambda m: chr(int(m[1], 16)) if m[1] else m[2], raw)
+    return "".join(c for c in name if c.isprintable())[:40] or "Player"
+
+
+def quoted(text):
+    # A quoted string that is safe inside a style sheet, and that the page can read back as JSON. Backslashes are not: drop them.
+    return json.dumps(re.sub(r'[\\"<>{};]', "", text), ensure_ascii=False)
+
+
+def css():
+    a, b = colors()
+    return f"""{MARK}
+:root {{
+  --nos-a: {a};
+  --nos-b: {b};
+  --nos-ink: light-dark(#26282e, #f3f4f6);
+  --nos-card: light-dark(#ffffff, #32353c);
+  --nos-bg: light-dark(#e9eaec, #24262b);
+  --nos-well: light-dark(#f1f2f4, #292c32);
+  --tab-border-radius: 14px !important;
+  --toolbarbutton-border-radius: 12px !important;
+  --arrowpanel-border-radius: 18px !important;
+  --panel-border-radius: 18px !important;
+  --urlbar-border-radius: 20px !important;
+  --toolbox-bgcolor: var(--nos-bg) !important;
+  --toolbox-bgcolor-inactive: var(--nos-bg) !important;
+  --toolbar-bgcolor: var(--nos-card) !important;
+  --toolbar-color: var(--nos-ink) !important;
+  --focus-outline-color: var(--nos-a) !important;
+  --color-accent-primary: var(--nos-a) !important;
+}}
+#navigator-toolbox, #main-window, menupopup, panel {{ font-family: "Nunito", sans-serif !important; font-weight: 700 !important; }}
+#navigator-toolbox {{ background: var(--nos-bg) !important; border: 0 !important; color: var(--nos-ink) !important; }}
+#nav-bar, #PersonalToolbar {{ background: var(--nos-card) !important; color: var(--nos-ink) !important; border: 0 !important; }}
+.tabbrowser-tab[selected] .tab-background {{ background: var(--nos-a) !important; }}
+.tabbrowser-tab[selected] .tab-content {{ color: #16181c !important; }}
+#TabsToolbar {{ padding-inline: 6px !important; }}
+/* Our own home page need not announce itself; other add-on pages keep their puzzle piece. */
+#identity-box.extensionPage #identity-icon-label {{ display: none !important; }}
+.tab-background {{ border-radius: 14px !important; box-shadow: none !important; }}
+.urlbar-background, #urlbar-background {{ border-radius: 20px !important; background: var(--nos-well) !important; border: 0 !important; }}
+#urlbar[focused] > .urlbar-background {{ outline: 3px solid var(--nos-a) !important; outline-offset: -1px !important; }}
+"""
+
+
+def page():
+    # The new tab page.
+    a, b = colors()
+    motion = 0 if settings().get("General", "motion", fallback="true").strip() == "false" else 1
+    return f"""{MARK}
+@-moz-document regexp("moz-extension://[^/]+/home[.]html.*") {{
+  :root {{
+    --nos-a: {a};
+    --nos-b: {b};
+    --nos-name: {quoted(person())};
+    --nos-shape: {number("avatar", "shape")};
+    --nos-skin: {number("avatar", "color")};
+    --nos-face: {number("avatar", "face")};
+    --nos-motion: {motion};
+  }}
+}}
+@-moz-document url("about:newtab"), url("about:home"), url("about:privatebrowsing") {{
+  :root {{
+    --nos-a: {a};
+    --newtab-background-color: light-dark(#e9eaec, #24262b) !important;
+    --newtab-background-color-secondary: light-dark(#ffffff, #32353c) !important;
+    --newtab-background-card: light-dark(#ffffff, #32353c) !important;
+    --newtab-primary-action-background: var(--nos-a) !important;
+    --color-accent-primary: var(--nos-a) !important;
+    --color-accent-primary-hover: var(--nos-a) !important;
+    --color-accent-primary-active: var(--nos-a) !important;
+    --newtab-text-primary-color: light-dark(#26282e, #f3f4f6) !important;
+    --newtab-wordmark-color: light-dark(#26282e, #f3f4f6) !important;
+    --button-text-color-primary: #16181c !important;
+  }}
+  body {{ font-family: "Nunito", sans-serif !important; font-weight: 700 !important; }}
+  .top-site-outer .tile {{ border-radius: 18px !important; box-shadow: none !important; border: 0 !important; }}
+}}
+"""
+
+
+def base():
+
+    # Firefox uses ~/.mozilla if it is already there, and the config folder otherwise.
+    old = home / ".mozilla/firefox"
+    return old if old.exists() else config / "mozilla/firefox"
+
+
+def profiles(root):
+    ini = configparser.ConfigParser(strict=False, interpolation=None)
+    ini.optionxform = str
+    try:
+        ini.read(root / "profiles.ini")
+    except configparser.Error:
+        return []
+    out = []
+    for s in ini.sections():
+        if s.startswith("Profile") and ini.has_option(s, "Path"):
+            p = pathlib.Path(ini.get(s, "Path"))
+            out.append(root / p if ini.get(s, "IsRelative", fallback="1") == "1" else p)
+    return out
+
+
+def write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".new")
+    tmp.write_text(text)
+    tmp.replace(path)
+
+
+root = base()
+if not (root / "profiles.ini").exists():
+    # First time: one profile, so the styling is there from the first launch.
+    (root / "player.nos").mkdir(parents=True, exist_ok=True, mode=0o700)
+    # The new tab page resets its own defaults, so a quiet one has to be this person's choice. Written once; they can change it.
+    stream = "browser.newtabpage.activity-stream."
+    quiet = ["showSponsored", "showSponsoredTopSites", "feeds.section.topstories", "showWeather", "widgets.enabled"]
+    if not (root / "player.nos/prefs.js").exists():
+        # Our home page from the very first window: the same records Firefox would make itself a moment too late.
+        page_id = str(uuid.uuid4())
+        address = f"moz-extension://{page_id}/home.html"
+        claim = {"id": HOME, "installDate": int(time.time() * 1000), "value": address, "enabled": True}
+        write(root / "player.nos/extension-settings.json", json.dumps({"version": 3,
+            "url_overrides": {"newTabURL": {"initialValue": "about:newtab", "precedenceList": [claim]}},
+            "prefs": {"homepage_override": {"initialValue": {}, "precedenceList": [claim]}}}))
+        chosen = "".join(f"user_pref({json.dumps(k)}, {json.dumps(v)});\n" for k, v in {
+            "extensions.webextensions.uuids": json.dumps({HOME: page_id}),
+            "browser.startup.homepage": address,
+            "browser.startup.homepage_override.extensionControlled": True,
+            "browser.newtab.extensionControlled": True}.items())
+        write(root / "player.nos/prefs.js", chosen + "".join(f'user_pref("{stream}{q}", false);\n' for q in quiet))
+    write(root / "profiles.ini", "[Install4F96D1932A9F858E]\nDefault=player.nos\nLocked=1\n\n[Profile0]\nName=nOS\nIsRelative=1\nPath=player.nos\nDefault=1\n\n[General]\nStartWithLastProfile=1\nVersion=2\n")
+sheets = {"userChrome.css": css(), "userContent.css": page()}
+for f, text in [(p / "chrome" / n, t) for p in profiles(root) if p.is_dir() for n, t in sheets.items()]:
+    if f.is_symlink():
+        continue
+    try:
+        if f.exists() and not f.read_text(errors="replace").startswith(MARK):
+            continue
+        if not f.exists() or f.read_text() != text:
+            write(f, text)
+    except OSError as e:
+        print(f"firefox-style: {e}", file=sys.stderr)

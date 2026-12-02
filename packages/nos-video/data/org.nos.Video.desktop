@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=nOS Video
+GenericName=Video player
+Comment=Watch something
+Exec=nos-video %f
+Icon=org.nos.Video
+Categories=AudioVideo;Video;Player;
+Keywords=video;movie;film;watch;play;
+MimeType=video/mp4;video/x-m4v;video/x-matroska;video/webm;video/quicktime;video/vnd.avi;video/x-msvideo;video/x-ms-wmv;video/x-flv;video/mpeg;video/mp2t;video/ogg;video/3gpp;
+StartupWMClass=org.nos.Video

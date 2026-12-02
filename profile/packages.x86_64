@@ -1,0 +1,77 @@
+# System
+base
+@KERNEL@
+linux-firmware
+sof-firmware
+amd-ucode
+intel-ucode
+mkinitcpio
+mkinitcpio-archiso
+nos-release
+nos-shell
+sudo
+# Desktop apps
+toadstool
+nos-settings
+nos-market
+tinker
+nos-firefox
+nos-photos
+nos-video
+nos-sound
+nos-clock
+nos-capture
+nos-writer
+nos-reader
+nos-calculator
+nos-boot
+nos-installer
+nos-updates
+nos-keyring
+nos-smart-update
+nos-backup
+rsync
+fwupd
+pacman-contrib
+zram-generator
+python
+# Lets xdg-open tell file types apart
+perl-file-mimeinfo
+noto-fonts-emoji
+noto-fonts-cjk
+foot
+mesa
+vulkan-swrast
+libnotify
+# Network
+networkmanager
+wireless-regdb
+# Disks
+arch-install-scripts
+btrfs-progs
+cryptsetup
+dosfstools
+e2fsprogs
+efibootmgr
+exfatprogs
+gptfdisk
+ntfsprogs
+parted
+# Everyday console tools
+less
+man-db
+nano
+pciutils
+usbutils
+terminus-font
+# Screen reader and braille in the live image
+alsa-utils
+brltty
+espeakup
+livecd-sounds
+# Boot and VM support
+edk2-shell
+memtest86+
+memtest86+-efi
+qemu-guest-agent
+syslinux

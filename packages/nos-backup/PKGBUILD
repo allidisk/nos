@@ -1,0 +1,26 @@
+pkgname=nos-backup
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='nOS Backup: everyone'"'"'s files to another disk, every day, as plain folders'
+arch=(x86_64)
+license=(MIT)
+depends=(nos-shell python rsync util-linux ntfsprogs exfatprogs polkit libnotify qt6-declarative xdg-utils)
+makedepends=(cmake ninja)
+options=(!debug)
+
+build() {
+  cmake -S "$startdir" -B "$srcdir/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -Wno-author
+  cmake --build "$srcdir/build"
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install "$srcdir/build"
+  cd "$startdir"
+  install -Dm755 engine/backup -t "$pkgdir/usr/lib/nos"
+  install -Dm644 data/nos-backup.service data/nos-backup.timer -t "$pkgdir/usr/lib/systemd/system"
+  install -d "$pkgdir/usr/lib/systemd/system/timers.target.wants"
+  ln -s ../nos-backup.timer "$pkgdir/usr/lib/systemd/system/timers.target.wants/"
+  install -Dm644 data/org.nos.backup.policy -t "$pkgdir/usr/share/polkit-1/actions"
+  install -Dm644 data/org.nos.Backup.desktop -t "$pkgdir/usr/share/applications"
+  install -Dm644 data/org.nos.Backup.svg -t "$pkgdir/usr/share/icons/hicolor/scalable/apps"
+}

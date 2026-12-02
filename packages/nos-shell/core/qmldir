@@ -1,0 +1,20 @@
+module Nos.Core
+plugin noscore
+singleton Theme 1.0 Theme.qml
+Label 1.0 Label.qml
+Press 1.0 Press.qml
+Glyph 1.0 Glyph.qml
+Avatar 1.0 Avatar.qml
+Backdrop 1.0 Backdrop.qml
+BigClock 1.0 BigClock.qml
+SecretField 1.0 SecretField.qml
+DuoPill 1.0 DuoPill.qml
+SwitchRow 1.0 SwitchRow.qml
+PillButton 1.0 PillButton.qml
+FieldBox 1.0 FieldBox.qml
+SlideBar 1.0 SlideBar.qml
+GlyphButton 1.0 GlyphButton.qml
+CardMenu 1.0 CardMenu.qml
+Toast 1.0 Toast.qml
+RingCard 1.0 RingCard.qml
+FileSheet 1.0 FileSheet.qml

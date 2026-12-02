@@ -1,0 +1,9 @@
+[Unit]
+Description=Look for nOS updates once a day
+
+[Timer]
+OnStartupSec=10min
+OnUnitActiveSec=1d
+
+[Install]
+WantedBy=timers.target

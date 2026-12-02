@@ -1,0 +1,12 @@
+{
+  "manifest_version": 2,
+  "name": "nOS Home",
+  "version": "1.0",
+  "description": "The nOS home and new tab page. Keeps everything on this computer.",
+  "browser_specific_settings": { "gecko": { "id": "home@nos.invalid", "data_collection_permissions": { "required": ["none"] } } },
+  "permissions": ["topSites", "search", "storage", "tabs"],
+  "background": { "scripts": ["icons.js"] },
+  "icons": { "64": "icon.svg" },
+  "chrome_url_overrides": { "newtab": "home.html" },
+  "chrome_settings_overrides": { "homepage": "home.html" }
+}

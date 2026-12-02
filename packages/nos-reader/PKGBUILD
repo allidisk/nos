@@ -1,0 +1,20 @@
+pkgname=nos-reader
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='nOS document viewer'
+arch=(x86_64)
+license=(GPL-2.0-or-later)
+depends=(nos-shell poppler-qt6 poppler-data xdg-utils qt6-declarative qt6-svg)
+makedepends=(cmake ninja)
+options=(!debug)
+
+build() {
+  cmake -S "$startdir" -B "$srcdir/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -Wno-author
+  cmake --build "$srcdir/build"
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install "$srcdir/build"
+  install -Dm644 "$startdir/data/org.nos.Reader.desktop" -t "$pkgdir/usr/share/applications"
+  install -Dm644 "$startdir/data/org.nos.Reader.svg" -t "$pkgdir/usr/share/icons/hicolor/scalable/apps"
+}

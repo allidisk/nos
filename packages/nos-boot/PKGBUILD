@@ -1,0 +1,21 @@
+pkgname=nos-boot
+pkgver=0.2.0
+pkgrel=1
+pkgdesc='nOS boot menu'
+arch=(any)
+license=(GPL-3.0-or-later)
+depends=(limine python efibootmgr pciutils)
+makedepends=(librsvg)
+
+build() {
+  cd "$srcdir"
+  rsvg-convert -w 1920 -h 1080 "$startdir/wall.svg" -o wall.png
+}
+
+package() {
+  install -Dm755 "$startdir/boot-menu" "$pkgdir/usr/lib/nos/boot-menu"
+  install -Dm755 "$startdir/graphics" "$pkgdir/usr/lib/nos/graphics"
+  install -Dm644 "$startdir/90-nos-hide.rules" -t "$pkgdir/usr/lib/udev/rules.d"
+  install -Dm644 "$startdir/95-nos-boot.hook" -t "$pkgdir/usr/share/libalpm/hooks"
+  install -Dm644 "$srcdir/wall.png" "$pkgdir/usr/share/nos/boot/wall.png"
+}

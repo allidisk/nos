@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Tinker
+GenericName=Terminal
+Comment=For when you want to type at it
+Exec=tinker
+Icon=org.nos.Tinker
+Categories=System;TerminalEmulator;
+Keywords=terminal;shell;command;console;prompt;
+StartupWMClass=org.nos.Tinker

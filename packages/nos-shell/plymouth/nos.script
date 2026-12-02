@@ -1,0 +1,69 @@
+# nOS boot and shutdown animation: three blocks drop in, then hop gently.
+Window.SetBackgroundTopColor(0.914, 0.918, 0.925);
+Window.SetBackgroundBottomColor(0.914, 0.918, 0.925);
+
+width = Window.GetWidth();
+height = Window.GetHeight();
+size = 96;
+if (height > 1300) size = 160;
+gap = size / 8;
+
+names[0] = "n.png";
+names[1] = "o.png";
+names[2] = "s.png";
+for (i = 0; i < 3; i++) {
+  block[i].image = Image(names[i]).Scale(size, size);
+  block[i].sprite = Sprite(block[i].image);
+  block[i].x = Window.GetX() + width / 2 - (size * 3 + gap * 2) / 2 + i * (size + gap);
+  block[i].home = Window.GetY() + height / 2 - size / 2;
+  block[i].sprite.SetX(block[i].x);
+  block[i].sprite.SetOpacity(0);
+}
+
+frame = 0;
+fun refresh() {
+  frame++;
+  for (i = 0; i < 3; i++) {
+    t = (frame - i * 7) / 28;          # drop: 28 frames each, staggered
+    y = 0;
+    show = 1;
+    if (t < 0) { show = 0; t = 0; }
+    if (t < 1) {
+      # one fall with a soft overshoot
+      k = 1 - t;
+      y = -k * k * height * 0.32 * Math.Cos(t * 4.2);
+      if (show == 1 && t < 0.2) show = t / 0.2;
+    } else {
+      phase = (frame - i * 9) / 24;
+      hop = Math.Sin(phase);
+      if (hop > 0.55) y = -(hop - 0.55) * size * 0.45;
+    }
+    block[i].sprite.SetY(block[i].home + y);
+    block[i].sprite.SetOpacity(show);
+  }
+}
+Plymouth.SetRefreshFunction(refresh);
+
+# Disk passwords
+fun ask(prompt, bullets) {
+  global.ask_label.image = Image.Text("This disk is locked. Type its password.", 0.15, 0.16, 0.18, 1, "Nunito Bold 16");
+  ask_label.sprite = Sprite(ask_label.image);
+  ask_label.sprite.SetPosition(width / 2 - ask_label.image.GetWidth() / 2, height / 2 + size, 10);
+  dots = "";
+  for (b = 0; b < bullets && b < 32; b++) dots += "* ";
+  global.ask_dots.image = Image.Text(dots + " ", 0.0, 0.72, 0.64, 1, "Nunito Black 22");
+  ask_dots.sprite = Sprite(ask_dots.image);
+  ask_dots.sprite.SetPosition(width / 2 - ask_dots.image.GetWidth() / 2, height / 2 + size * 1.5, 10);
+}
+fun normal() {
+  if (global.ask_label) { ask_label.sprite.SetOpacity(0); ask_dots.sprite.SetOpacity(0); }
+}
+Plymouth.SetDisplayPasswordFunction(ask);
+Plymouth.SetDisplayNormalFunction(normal);
+
+fun message(text) {
+  global.note.image = Image.Text(text, 0.39, 0.41, 0.45, 1, "Nunito Bold 14");
+  note.sprite = Sprite(note.image);
+  note.sprite.SetPosition(width / 2 - note.image.GetWidth() / 2, height * 0.88, 10);
+}
+Plymouth.SetMessageFunction(message);

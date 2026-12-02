@@ -1,0 +1,14 @@
+pkgname=nos-keyring
+pkgver=1.0.0
+pkgrel=1
+pkgdesc='The key that nOS packages are signed with, and where they come from'
+arch=(any)
+license=(MIT)
+backup=(etc/pacman.d/nos-mirrorlist)
+install=nos-keyring.install
+
+package() {
+  cd "$startdir"
+  install -Dm644 nos.gpg nos-trusted -t "$pkgdir/usr/share/pacman/keyrings"
+  install -Dm644 nos-mirrorlist "$pkgdir/etc/pacman.d/nos-mirrorlist"
+}

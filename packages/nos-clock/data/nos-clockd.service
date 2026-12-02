@@ -1,0 +1,11 @@
+[Unit]
+Description=nOS alarms and timers
+
+[Service]
+Type=dbus
+BusName=org.nos.Clock
+# To wake the computer from sleep for an alarm
+AmbientCapabilities=CAP_WAKE_ALARM
+ExecStart=/usr/lib/nos/clockd
+Restart=on-failure
+RestartSec=2

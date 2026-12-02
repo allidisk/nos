@@ -1,0 +1,15 @@
+cmake_minimum_required(VERSION 3.25)
+project(nos-installer CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_AUTOMOC ON)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Qml Quick)
+add_executable(nos-installer src/main.cpp src/helper.h)
+qt_add_resources(nos-installer ui PREFIX /installer BASE qml FILES qml/Main.qml qml/DiskBar.qml qml/Field.qml)
+target_link_libraries(nos-installer PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
+install(TARGETS nos-installer DESTINATION bin)
+
+# nOS Repair: tools for an installed nOS, from Recovery or the live disc
+add_executable(nos-repair src/repair.cpp src/repair.h)
+qt_add_resources(nos-repair rui PREFIX /repair BASE qml FILES qml/Repair.qml)
+target_link_libraries(nos-repair PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
+install(TARGETS nos-repair DESTINATION bin)

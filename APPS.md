@@ -1,0 +1,71 @@
+# nOS system apps
+
+From the user's list, plus gaps found in review. Milestones are in [ROADMAP.md](ROADMAP.md).
+Names marked **open** need a decision before the app is built.
+
+| App | What it is | Milestone | Notes |
+|---|---|---|---|
+| Toadstool | File manager | done | Add: zip files, search in subfolders, phones, network folders (7) |
+| Settings | Settings | done | Bluetooth comes with Controller Setup (7) |
+| nOS Market | Flathub frontend | done | Apps only; nOS itself updates in nOS Smart Update |
+| nOS Backup | Daily copies of everyone's files on another disk, plain folders | done (6c) | rsync with hard links; NTFS disks so Windows can open them |
+| nOS Repair | Rescue tools in Recovery | done (6c) | Snapshots, start-up, files, disk check, reinstall keeping files |
+| nOS Smart Update | Updates for nOS, drivers, device firmware (fwupd) and apps, with snapshots | done (6b) | nOS packages from GitHub releases, signed; see GITHUB.md |
+| Tinker | Terminal | 5a | Built (packages/tinker). foot stays only as the fallback if the shell keeps stopping |
+| nOS Photos | Viewer, simple editor | done | packages/nos-photos. Pictures folder, favorites, crop and turn, looks, light |
+| nOS Video | Video player | done | packages/nos-video. libmpv underneath. Videos folder, remembers where you were, captions |
+| nOS Sound | Music, recorder, playful effects | done | packages/nos-sound. Own engine (ffmpeg, rubberband, PipeWire). Recordings are just called Sounds (Music/Sounds) |
+| nOS Clock | Alarms, timer, stopwatch, world clock | done | packages/nos-clock. Rings from clockd, a small service the desktop starts; own tunes. Wake from sleep untested |
+| nOS Capture | Screenshots, recording | done | packages/nos-capture. KWin ScreenShot2 and screencast, own recorder (PipeWire, x264 or NVENC). Saves in Pictures/Captures and Videos/Captures. No drawing on pictures yet |
+| nOS Writer | Plain text and code | done | packages/nos-writer. Tabs, find and replace, KSyntaxHighlighting colors, drafts survive crashes. Own file picker (Nos.Core FileSheet) |
+| nOS Reader | PDF | done | packages/nos-reader. Poppler, one process per document, links only to the web and only after asking |
+| nOS Calculator | Calculator, converter, number bases | done | packages/nos-calculator. MPFR, 256 bits. Opens with the calculator key |
+| Firefox | Web browser | 5a | Arch's own package, not maintained by us; see below |
+| Sketchpad | Simple paint | 5b | Replaces "Doodle" in the old plan |
+| Notebook | Notes, with more tools than Pictonotes | 5b | |
+| Pictonotes | Quick notes you can type and sketch in | 5b | On this computer only, no messaging |
+| nOS Calendar | Calendar | 5b | Local first, online accounts later |
+| Activity | What you have been up to | 5b | From the mockup. Stays on this computer |
+| Uling Plaza | Make and dress Ulings: full-body characters | 7 | Separate from the shape faces. See below |
+| Game Manager | PC games, emulator launcher | 7 | Launches what the user installs; see below |
+| Windows programs | Open .exe and .msi files with a double-click | 7 | Wine for apps, each in its own folder (prefix) so one cannot break another. Games go through Proton (Steam's, or umu-launcher for games from elsewhere) in the Game Manager. Needs 32-bit libraries (multilib) |
+| fastfetch logo | nOS logo in fastfetch, in text | 7 | Original drawing in the n, O, S tile shapes and nOS colours. fastfetch shipped with it, so the logo shows up when it is run |
+| Controller Setup | Pair and test controllers | 7 | See below |
+| System monitor | What is running | 7 | Added |
+| Printers | Printing and scanning | 7 | Added. Part of settings |
+| nOS Help | Guides | 7 | Written as each app lands, gathered here |
+| nOS Mail | Email | 11 | |
+| Fae | Assistant, answers and helps around nOS, with Claude (Anthropic API) behind it | 11 | The user's own Anthropic API key, kept in the system keyring and never in files or logs. Inspired by a fairy guide, but its look, sound and lines are our own: no glowing winged orb, no "Hey, listen", nothing that reads as Navi. Asks before doing anything to the system |
+
+## Rules for these apps
+
+- No layout, art, sound, wording or character copied from a Nintendo app. Inspiration is the kind of fun, not the look.
+- At most one name taken from Nintendo's own names. Toadstool is that one. Generic words from games in general are fine.
+- **Ulings:** full bodies and deep customization, but clearly their own creatures: bodies built from our shapes, varied limbs, patterns,
+  outfits and ways of moving. Avoid the round human head on a small tapered body, floating hands, a face editor laid out
+  feature by feature, and crowds gathering in a plaza or parade.
+- **Pictonotes:** no lined cards with a name tab, no lettered rooms, no on-screen keyboard beside the canvas.
+- **nOS Sound:** no bird mascot, and no visualizers based on game scenes.
+- **Game Manager:** ships no emulators, ROMs, BIOS files or keys, and links to none. Finds installed ones. No console names or
+  logos in the interface beyond what an emulator reports itself. Cover art comes from the user's own files or sources licensed for it.
+
+## Web browser
+
+Firefox, from Arch's packages, so security updates arrive without us. Mozilla's trademark rules apply: shipped as is, it is called
+Firefox; under another name it would have to be our own unbranded build, which is the maintenance we are avoiding. Check the rules
+before changing its defaults or look. "Odyssey" is ruled out (Odyssey Web Browser exists).
+Decided 2026-11-30: ship Firefox, not renamed. Built (packages/nos-firefox): nOS colors, quiet defaults, and our own home and new tab page (the
+"nOS Home" add-on in packages/nos-firefox/home). Program files untouched. Changed
+defaults are fine for personal use; check Mozilla's distribution rules before ever giving nOS to anyone.
+
+## Controllers
+
+Checked against Arch's kernel 7.3.6. "Yes" means the driver is there; none of it has been tried on real hardware.
+
+| Controller | Works? |
+|---|---|
+| Wii Remote, Wii U Pro Controller | Driver yes (hid-wiimote). Pairing depends on the BlueZ wiimote plugin |
+| Switch Pro Controller | Yes, USB and Bluetooth (hid-nintendo) |
+| Joy-Con | Yes, Bluetooth. Using two as one controller needs our own pairing step or joycond (not in Arch's repos) |
+| Switch 2 Pro Controller, Joy-Con 2 | Not in 7.3.6. A newer driver is USB only; Bluetooth needs a custom pairing step nobody has finished |
+| GameCube controller via adapter | Not covered by these drivers; to research |

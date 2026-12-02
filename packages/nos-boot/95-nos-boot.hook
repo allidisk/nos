@@ -1,0 +1,13 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Type = Path
+Target = usr/lib/modules/*/vmlinuz
+Target = usr/share/limine/BOOTX64.EFI
+Target = usr/lib/nos/boot-menu
+
+[Action]
+Description = Refreshing the boot menu...
+When = PostTransaction
+Exec = /usr/lib/nos/boot-menu

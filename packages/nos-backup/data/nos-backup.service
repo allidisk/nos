@@ -1,0 +1,10 @@
+[Unit]
+Description=Back up everyone's files (nOS Backup)
+ConditionPathExists=/etc/nos/backup.json
+ConditionKernelCommandLine=!nos.snapshot
+
+[Service]
+Type=oneshot
+ExecStart=systemd-inhibit --what=shutdown:sleep --mode=block --who=nOS --why="A backup is being made" /usr/lib/nos/backup scheduled
+Nice=15
+IOSchedulingClass=idle

@@ -1,0 +1,6 @@
+# link -> destination, inside the image
+/etc/localtime /usr/share/zoneinfo/UTC
+/etc/resolv.conf /run/systemd/resolve/stub-resolv.conf
+/etc/systemd/system-generators/systemd-gpt-auto-generator /dev/null
+# Live image only: it fails on our own disc, which has no partitions for it to attach. Harmless but noisy.
+/etc/systemd/system/systemd-loop@.service /dev/null

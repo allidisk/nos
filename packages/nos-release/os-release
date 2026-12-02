@@ -1,0 +1,8 @@
+NAME="nOS"
+PRETTY_NAME="nOS 0.6 (preview)"
+ID=nos
+ID_LIKE=arch
+VERSION="0.6 (preview)"
+VERSION_ID=0.6
+BUILD_ID=rolling
+ANSI_COLOR="1;36"

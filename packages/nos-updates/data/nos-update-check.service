@@ -1,0 +1,9 @@
+[Unit]
+Description=Look for nOS updates
+ConditionPathExists=/etc/nos/boot.json
+ConditionKernelCommandLine=!nos.snapshot
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/nos/update-check --quietly
+Nice=10

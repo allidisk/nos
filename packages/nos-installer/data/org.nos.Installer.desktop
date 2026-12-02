@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Install nOS
+GenericName=Installer
+Comment=Put nOS on this computer
+Exec=nos-installer
+Icon=org.nos.Installer
+Categories=System;
+Keywords=install;setup;disk;
+StartupWMClass=org.nos.Installer

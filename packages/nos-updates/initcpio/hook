@@ -1,0 +1,17 @@
+#!/usr/bin/ash
+# The snapshot itself is never written to: changes go to memory, on top of it.
+run_latehook() {
+    local w id=
+    for w in $(cat /proc/cmdline); do
+        case "$w" in nos.snapshot=*) id="${w#nos.snapshot=}";; esac
+    done
+    [ -n "$id" ] || return 0
+    msg ":: Starting from a snapshot"
+    mkdir -p /run/nos-snapshot
+    mount -t tmpfs -o mode=0755,size=50% nos-snapshot /run/nos-snapshot || return 1
+    mkdir -p /run/nos-snapshot/lower /run/nos-snapshot/upper /run/nos-snapshot/work
+    mount --move /new_root /run/nos-snapshot/lower || return 1
+    mount -t overlay -o lowerdir=/run/nos-snapshot/lower,upperdir=/run/nos-snapshot/upper,workdir=/run/nos-snapshot/work overlay /new_root || return 1
+    # The line for / would ask for a btrfs that is not on top any more.
+    sed -i '/^[^#]*[[:space:]]\/[[:space:]]\+btrfs/d' /new_root/etc/fstab
+}

@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""Writes the boot menu for this computer. Does nothing on a live disc.
+
+Only ever touches our own EFI partition (mounted on /boot). Other systems are found by looking, and linked to, never changed."""
+import json, os, pathlib, re, shutil, subprocess, sys, tempfile, time
+
+CONF, BOOT = pathlib.Path("/etc/nos/boot.json"), pathlib.Path("/boot")
+QUIET = "quiet splash loglevel=3 rd.udev.log_level=3 systemd.show_status=auto vt.global_cursor_default=0"
+ESP = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b"
+UUID = re.compile(r"[0-9A-Fa-f-]{8,36}\Z")
+
+def out(*cmd):
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=60).stdout
+
+def windows(own):
+    """EFI partitions that hold Windows' own boot program."""
+    found = []
+    def walk(devs):
+        for d in devs:
+            yield d
+            yield from walk(d.get("children") or [])
+    try:
+        disks = json.loads(out("lsblk", "-J", "-o", "PATH,PARTTYPE,PARTUUID,FSTYPE,MOUNTPOINTS"))["blockdevices"]
+    except (ValueError, KeyError):
+        return found
+    for d in walk(disks):
+        if (d.get("parttype") or "").lower() != ESP or d.get("fstype") != "vfat" or not d.get("partuuid") or d["partuuid"].lower() == own:
+            continue
+        at = [m for m in d.get("mountpoints") or [] if m]
+        if at:
+            if pathlib.Path(at[0], "EFI/Microsoft/Boot/bootmgfw.efi").exists():
+                found.append(d["partuuid"])
+            continue
+        with tempfile.TemporaryDirectory(prefix="nos-look-") as t:
+            if subprocess.run(["mount", "-t", "vfat", "-o", "ro,nosuid,nodev,noexec", d["path"], t], capture_output=True).returncode == 0:
+                try:
+                    if pathlib.Path(t, "EFI/Microsoft/Boot/bootmgfw.efi").exists():
+                        found.append(d["partuuid"])
+                finally:
+                    subprocess.run(["umount", t], capture_output=True)
+    return [u for u in found if UUID.match(u)]
+
+def linux(title, kernel, cmdline, depth=1, comment=""):
+    name = kernel.removeprefix("vmlinuz-")
+    return ["/" * depth + title, *([f"    comment: {comment}"] if comment else []), "    protocol: linux", f"    path: boot():/{kernel}",
+            f"    module_path: boot():/initramfs-{name}.img", f"    cmdline: {cmdline}", ""]
+
+def snapshots(root):
+    """Entries for the snapshots (see nos-updates), newest first. Each starts with the kernels it was made with."""
+    menu = []
+    for f in sorted(pathlib.Path("/.snapshots").glob("*.json"), reverse=True)[:12]:
+        try:
+            s = json.loads(f.read_text())
+            sid, kset, at, what = s["id"], s["set"], int(s["at"]), str(s["what"])
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        if not re.match(r"\d{8}-\d{6}\Z", sid) or not re.match(r"[0-9a-f]{16}\Z", kset) or not f.with_name(sid).joinpath("root").is_dir():
+            continue
+        ks = sorted(p.name for p in (BOOT / "old" / kset).glob("vmlinuz-*") if (p.with_name(f"initramfs-{p.name[8:]}.img")).exists())
+        if not ks:
+            continue
+        t = time.localtime(at)
+        title = f"{time.strftime('%b', t)} {t.tm_mday}, {t.tm_hour}:{t.tm_min:02}"
+        menu += [f"//{title}", "    comment: " + re.sub(r"[^A-Za-z0-9 .,()_+-]", "", what)[:60], "    protocol: linux", f"    path: boot():/old/{kset}/{ks[0]}", f"    module_path: boot():/old/{kset}/initramfs-{ks[0][8:]}.img",
+                 f"    cmdline: root=UUID={root} rootflags=subvol=@snapshots/{sid}/root ro nos.snapshot={sid} {QUIET}", ""]
+    return ["/Snapshots"] + menu if menu else []
+
+def main():
+    if not CONF.exists():
+        return 0
+    c = json.loads(CONF.read_text())
+    if not os.path.ismount(BOOT):
+        print("boot-menu: /boot is not mounted, so the menu was left as it is.", file=sys.stderr)
+        return 1
+    root, own = c["root"], c["esp"].lower()
+    assert UUID.match(root) and UUID.match(own)
+    kernels = sorted(p.name for p in BOOT.glob("vmlinuz-*") if (BOOT / f"initramfs-{p.name.removeprefix('vmlinuz-')}.img").exists())
+    if not kernels:
+        print("boot-menu: no kernel in /boot, so the menu was left as it is.", file=sys.stderr)
+        return 1
+    base = f"root=UUID={root} rootflags=subvol=@ rw"
+    menu = ["# Written by nOS (/usr/lib/nos/boot-menu). Changes here are lost.", "timeout: 5", "default_entry: 1", "editor_enabled: no", "interface_branding: nOS",
+            "interface_branding_color: 00b8a3", "interface_help_hidden: yes", "interface_help_color: f3f4f6", "interface_help_color_bright: ffc833", "wallpaper: boot():/EFI/nos/wall.png", "wallpaper_style: stretched", "term_background: ff000000",
+            "term_foreground: f3f4f6", "term_foreground_bright: ffffff", "term_background_bright: 32353c", "term_margin: 60", "term_font_scale: 2x2",
+            "term_palette: 24262b;ff7a66;7ccb3f;ffc833;5aa9ff;a98bff;00b8a3;f3f4f6", "term_palette_bright: 646873;ff9d8d;b9e28a;ffdb70;a9c8ff;cbb8ff;6fd3c5;ffffff", ""]
+    menu += linux("nOS", kernels[0], f"{base} {QUIET}")
+    for i, u in enumerate(windows(own)):
+        menu += [f"/Windows{' ' + str(i + 1) if i else ''}", "    protocol: efi", f"    path: guid({u}):/EFI/Microsoft/Boot/bootmgfw.efi", ""]
+    extra = pathlib.Path("/var/lib/nos/boot-menu.d")
+    for f in sorted(extra.glob("*.conf")) if extra.is_dir() else []:
+        menu += f.read_text().splitlines() + [""]
+    menu += snapshots(root)
+    menu += ["/More"] + linux("nOS, careful start", kernels[0], f"{base} nomodeset systemd.show_status=1", 2, "Plain graphics, and everything it does shown on screen.")
+    for k in kernels[1:]:
+        menu += linux(f"nOS with {k.removeprefix('vmlinuz-')}", k, f"{base} {QUIET}", 2)
+    if c.get("recovery") and UUID.match(c["recovery"]) and (BOOT / "recovery/vmlinuz").exists():
+        menu += ["//Recovery", "    comment: A spare nOS on its own part of the disk.", "    protocol: linux", "    path: boot():/recovery/vmlinuz", "    module_path: boot():/recovery/initramfs.img",
+                 f"    cmdline: archisobasedir=nos archisodevice=UUID={c['recovery']} copytoram=n nos.recovery=1 {QUIET}", ""]
+    mine, fallback = BOOT / "EFI/nos", BOOT / "EFI/BOOT"
+    for d in (mine, fallback):
+        d.mkdir(parents=True, exist_ok=True)
+    def put(data, at):
+        tmp = at.with_name(at.name + ".new")
+        with open(tmp, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, at)
+    put(pathlib.Path("/usr/share/nos/boot/wall.png").read_bytes(), mine / "wall.png")
+    efi = pathlib.Path("/usr/share/limine/BOOTX64.EFI").read_bytes()
+    put(efi, mine / "limine.efi")
+    put(efi, fallback / "BOOTX64.EFI")
+    text = "\n".join(menu).encode()
+    put(text, mine / "limine.conf")
+    put(text, fallback / "limine.conf")
+    os.sync()
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,15 @@
+[org.kde.kdecoration2]
+library=org.kde.kwin.aurorae
+theme=kwin4_decoration_qml_nos
+ButtonsOnLeft=
+ButtonsOnRight=IAX
+BorderSize=Normal
+
+[Plugins]
+scaleEnabled=true
+squashEnabled=true
+fadeEnabled=false
+
+[Windows]
+Placement=Centered
+BorderlessMaximizedWindows=false

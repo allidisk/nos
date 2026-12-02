@@ -1,0 +1,12 @@
+[Trigger]
+Operation = Upgrade
+Operation = Remove
+Type = Package
+Target = *
+
+[Action]
+Description = Taking a snapshot of nOS...
+When = PreTransaction
+Exec = /usr/lib/nos/system hook
+NeedsTargets
+AbortOnFail

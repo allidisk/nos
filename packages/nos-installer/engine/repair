@@ -1,0 +1,243 @@
+#!/usr/bin/env python3
+"""Repairs an installed nOS from the outside: from Recovery, or from the live disc. Runs as root.
+
+  repair find                 the installed nOS on this computer's disks, as JSON
+  repair back ROOT ID         go back to a snapshot, without starting that nOS
+  repair startup ROOT         put its kernel and boot menu back in order
+  repair check ROOT           read everything on it once, to find damage
+  repair files ROOT           show everyone's files read-only, for copying them off
+  repair graphics ROOT        put in the graphics drivers this computer's cards want
+  repair reinstall ROOT       put nOS in again, keeping everyone's files (progress as JSON lines)
+  repair close                let go of everything again
+ROOT is the UUID of its btrfs file system.
+"""
+import json, os, pathlib, pwd, re, shutil, subprocess, sys, time
+
+P = pathlib.Path
+BASE = P("/run/nos-repair")
+R, LOOK, FILES = BASE / "root", BASE / "look", BASE / "files"
+ENV = {"PATH": "/usr/bin", "LANG": "C.UTF-8", "HOME": "/root"}
+UUID = re.compile(r"[0-9A-Fa-f-]{36}\Z")
+
+class Stop(Exception):
+    """Something worth telling the person in words."""
+
+def run(*cmd, check=True, timeout=1800, quiet=False):
+    r = subprocess.run([str(c) for c in cmd], capture_output=True, text=True, timeout=timeout, env=ENV, stdin=subprocess.DEVNULL)
+    if check and r.returncode:
+        raise Stop(f"{P(str(cmd[0])).name} did not work: {(r.stderr or r.stdout).strip()[-300:]}")
+    return r.stdout
+
+def device(u):
+    # The start-up part is known by its partition id, the others by their file system id.
+    d = run("blkid", "-o", "device", "-t", f"UUID={u}", check=False).split() or run("blkid", "-o", "device", "-t", f"PARTUUID={u}", check=False).split()
+    if not d:
+        raise Stop("That part of the disk is not there.")
+    return d[0]
+
+def umount(*at):
+    for a in at:
+        if os.path.ismount(a):
+            if subprocess.run(["umount", "-R", str(a)], capture_output=True).returncode:
+                subprocess.run(["umount", "-R", "-l", str(a)], capture_output=True)
+
+def close():
+    for d in sorted(FILES.glob("*")) if FILES.is_dir() else []:
+        umount(d)
+    umount(BASE / "home", R, LOOK)
+
+def find():
+    out = []
+    for dev in run("blkid", "-t", "TYPE=btrfs", "-o", "device", check=False).split():
+        LOOK.mkdir(parents=True, exist_ok=True)
+        if subprocess.run(["mount", "-o", "ro,subvolid=5", dev, str(LOOK)], capture_output=True).returncode:
+            continue
+        try:
+            conf = json.loads((LOOK / "@/etc/nos/boot.json").read_text())
+            people = [l.split(":")[0] for l in (LOOK / "@/etc/passwd").read_text().splitlines() if l.count(":") >= 6 and 1000 <= int(l.split(":")[2]) < 60000]
+            snaps = []
+            for f in sorted((LOOK / "@snapshots").glob("*.json"), reverse=True):
+                try:
+                    s = json.loads(f.read_text())
+                    if (LOOK / "@snapshots" / s["id"] / "root").is_dir():
+                        snaps.append({k: s.get(k) for k in ("id", "at", "kind", "what")})
+                except (OSError, ValueError, KeyError):
+                    pass
+            zone = os.readlink(LOOK / "@/etc/localtime").split("zoneinfo/")[-1] if (LOOK / "@/etc/localtime").is_symlink() else ""
+            name = (LOOK / "@/etc/hostname").read_text().strip() if (LOOK / "@/etc/hostname").exists() else "nOS"
+            disk = run("lsblk", "-no", "PKNAME", dev).strip()
+            model = run("lsblk", "-dno", "MODEL", f"/dev/{disk}", check=False).strip() if disk else ""
+            out.append({"root": conf.get("root"), "name": name, "disk": model or "Disk", "size": int(run("lsblk", "-bdno", "SIZE", dev).strip() or 0), "people": people, "snapshots": snaps, "zone": zone,
+                        "healthy": (LOOK / "@/usr/lib/os-release").exists() or (LOOK / "@/etc/os-release").exists()})
+        except (OSError, ValueError, KeyError):
+            pass
+        finally:
+            umount(LOOK)
+    return out
+
+def mount_system(u, read_only=False):
+    """The installed nOS, as it would be when it runs, at /run/nos-repair/root."""
+    close()
+    dev = device(u)
+    R.mkdir(parents=True, exist_ok=True)
+    o = "ro" if read_only else "rw,noatime,compress=zstd:1"
+    run("mount", "-o", f"{o},subvol=@", dev, R)
+    conf = json.loads((R / "etc/nos/boot.json").read_text())
+    if conf.get("root") != u:
+        raise Stop("This is not the nOS it says it is.")
+    for s, at in (("@home", "home"), ("@log", "var/log"), ("@cache", "var/cache"), ("@snapshots", ".snapshots")):
+        run("mount", "-o", f"{o},subvol={s}", dev, R / at)
+    run("mount", "-o", ("ro," if read_only else "") + "umask=0077", device(conf["esp"]), R / "boot")
+    return conf
+
+def inside(*cmd, **k):
+    return run("arch-chroot", R, *cmd, **k)
+
+def back(u, sid):
+    """Its own snapshot tool does the work, as if it were running."""
+    if not re.fullmatch(r"\d{8}-\d{6}", sid):
+        raise Stop("That is not a snapshot.")
+    mount_system(u)
+    try:
+        r = subprocess.run(["arch-chroot", str(R), "/usr/lib/nos/system", "keep", sid], capture_output=True, text=True, env=ENV, timeout=1800)
+        if r.returncode:
+            raise Stop((r.stderr.strip().splitlines() or ["It could not go back."])[-1])
+    finally:
+        close()
+
+def startup(u):
+    conf = mount_system(u)
+    try:
+        boot = R / "boot"
+        mods = [m for m in (R / "usr/lib/modules").iterdir() if (m / "vmlinuz").exists() and (m / "pkgbase").exists()]
+        if not mods:
+            raise Stop("This nOS has no kernel at all. Go back to a snapshot, or put nOS in again.")
+        for m in mods:
+            name = (m / "pkgbase").read_text().strip()
+            shutil.copyfile(m / "vmlinuz", boot / f"vmlinuz-{name}")
+        inside("mkinitcpio", "-P", timeout=1800)
+        inside("/usr/lib/nos/boot-menu")
+        # And the computer's own list of what to start: nOS first.
+        esp = device(conf["esp"])
+        disk, number = "/dev/" + run("lsblk", "-no", "PKNAME", esp).strip(), re.search(r"(\d+)$", esp).group(1)
+        own = run("blkid", "-s", "PARTUUID", "-o", "value", esp, check=False).strip().lower()
+        for n, pu in re.findall(r"^Boot([0-9A-Fa-f]{4})\*? nOS\t.*?GPT,([0-9a-fA-F-]{36})", run("efibootmgr", check=False), re.M):
+            if pu.lower() == own:
+                run("efibootmgr", "-b", n, "-B", check=False)
+        run("efibootmgr", "-c", "-d", disk, "-p", number, "-L", "nOS", "-l", r"\EFI\nos\limine.efi")
+        os.sync()
+    finally:
+        close()
+
+def check(u):
+    close()
+    LOOK.mkdir(parents=True, exist_ok=True)
+    run("mount", "-o", "ro,subvolid=5", device(u), LOOK)
+    try:
+        r = subprocess.run(["btrfs", "scrub", "start", "-B", "-r", str(LOOK)], capture_output=True, text=True, env=ENV, timeout=6 * 3600)
+        text = r.stdout + r.stderr
+        bad = re.search(r"Error summary:\s*(.*)", text)
+        found = bad[1].strip() if bad else ""
+        ok = r.returncode == 0 and (not found or "no errors found" in found)
+        print(json.dumps({"ok": ok, "what": "" if ok else found or text.strip()[-300:]}))
+    finally:
+        umount(LOOK)
+
+def files(u):
+    """Each person's folder, shown as if it belonged to whoever is signed in here, so it can be copied off."""
+    close()
+    dev = device(u)
+    home = BASE / "home"
+    home.mkdir(parents=True, exist_ok=True)
+    run("mount", "-o", "ro,subvol=@home", dev, home)
+    me = int(os.environ.get("PKEXEC_UID") or os.environ.get("SUDO_UID") or 1000)
+    FILES.mkdir(parents=True, exist_ok=True)
+    out = []
+    for d in sorted(home.iterdir()):
+        if not d.is_dir():
+            continue
+        st = d.stat()
+        at = FILES / d.name
+        at.mkdir(exist_ok=True)
+        # An id-mapped view: their files appear as ours, read-only. Falls back to a plain view where that can't be done.
+        if subprocess.run(["mount", "--bind", "-o", f"ro,X-mount.idmap=u:{st.st_uid}:{me}:1 g:{st.st_gid}:{me}:1", str(d), str(at)], capture_output=True, env=ENV).returncode:
+            run("mount", "--bind", "-o", "ro", d, at)
+        out.append(str(at))
+    print(json.dumps({"folders": out}))
+
+def graphics(u):
+    """Vulkan, video decoding and NVIDIA's driver for the cards in this computer, as after putting in a new card.
+    From the internet, or else from Recovery's own copies when they fit the kernel and Mesa of that nOS."""
+    mount_system(u)
+    try:
+        g = json.loads(run("/usr/lib/nos/graphics", "--root", R))
+        if not g["missing"]:
+            print(json.dumps({"done": [], "cards": [c["name"] for c in g["cards"]]}))
+            return
+        r = subprocess.run(["arch-chroot", str(R), "/usr/lib/nos/system", "take"], capture_output=True, text=True, env=ENV, timeout=900)
+        if r.returncode:
+            raise Stop((r.stderr.strip().splitlines() or ["A snapshot could not be taken first."])[-1])
+        online = subprocess.run(["arch-chroot", str(R), "pacman", "-Syu", "--needed", "--noconfirm", *g["missing"]], capture_output=True, text=True, env=ENV, timeout=3600)
+        if online.returncode:
+            # No internet: the copies on this disc, but only where they were made for the same kernel and Mesa.
+            made = json.loads(P("/usr/share/nos/extra/versions.json").read_text())
+            have = dict(l.split() for l in inside("pacman", "-Q", "linux", "mesa", check=False).splitlines() if len(l.split()) == 2)
+            if have.get("linux") != made.get("linux") or have.get("mesa") != made.get("mesa"):
+                raise Stop("This needs the internet: this nOS is newer than Recovery's own copies of the drivers.")
+            files = [f for m in g["missingMakers"] for f in sorted((P("/usr/share/nos/extra") / m).glob("*.pkg.tar.zst"))]
+            at = R / "var/cache/nos-extra"
+            at.mkdir(parents=True, exist_ok=True)
+            for f in files:
+                shutil.copyfile(f, at / f.name)
+            try:
+                inside("pacman", "-U", "--needed", "--noconfirm", *[f"/var/cache/nos-extra/{f.name}" for f in files])
+            finally:
+                shutil.rmtree(at, ignore_errors=True)
+        if "nvidia" in g["missingMakers"]:
+            conf = R / "etc/mkinitcpio.conf.d/nos.conf"
+            text = conf.read_text()
+            if "nvidia_drm" not in text:
+                text = re.sub(r"MODULES=\(([^)]*)\)", lambda m: f"MODULES=({m[1]} nvidia nvidia_modeset nvidia_uvm nvidia_drm)".replace("( ", "("), text)
+                conf.write_text(re.sub(r" kms\b", "", text))
+            inside("mkinitcpio", "-P", timeout=1800)
+        inside("/usr/lib/nos/boot-menu", check=False)
+        os.sync()
+        print(json.dumps({"done": g["missingMakers"], "cards": [c["name"] for c in g["cards"]]}))
+    finally:
+        close()
+
+def reinstall(u):
+    close()
+    p = subprocess.run(["/usr/lib/nos/install-nos", "reinstall"], input=json.dumps({"root": u}), text=True, env={**ENV, **{k: v for k, v in os.environ.items() if k.startswith("NOS_")}})
+    return p.returncode
+
+def main():
+    os.umask(0o022)
+    if os.geteuid():
+        print("This needs the administrator.", file=sys.stderr)
+        return 1
+    what, rest = (sys.argv[1] if len(sys.argv) > 1 else ""), sys.argv[2:]
+    if rest and not UUID.match(rest[0]):
+        print("That is not an nOS.", file=sys.stderr)
+        return 2
+    try:
+        if what == "find": print(json.dumps(find()))
+        elif what == "back" and len(rest) == 2: back(*rest)
+        elif what == "startup" and len(rest) == 1: startup(rest[0])
+        elif what == "check" and len(rest) == 1: check(rest[0])
+        elif what == "files" and len(rest) == 1: files(rest[0])
+        elif what == "graphics" and len(rest) == 1: graphics(rest[0])
+        elif what == "reinstall" and len(rest) == 1: return reinstall(rest[0])
+        elif what == "close": close()
+        else:
+            print(__doc__, file=sys.stderr)
+            return 2
+    except (Stop, subprocess.TimeoutExpired, OSError, ValueError, KeyError) as e:
+        if what not in ("files", "close"):
+            close()
+        print(str(e) if isinstance(e, Stop) else f"It did not work: {e}", file=sys.stderr)
+        return 1
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main())

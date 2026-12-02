@@ -1,0 +1,16 @@
+#!/bin/sh
+# Starts the nOS desktop on this console: KWin, then the shell inside it.
+export XDG_CURRENT_DESKTOP=nOS XDG_SESSION_DESKTOP=nos XDG_SESSION_TYPE=wayland
+export XDG_MENU_PREFIX=nos-
+export PLASMA_DEFAULT_SHELL=org.nos.shell   # where the screen locker finds our lock screen
+export QT_QPA_PLATFORM="wayland;xcb"
+export QT_QUICK_CONTROLS_STYLE=Basic
+export XCURSOR_THEME=breeze_cursors XCURSOR_SIZE=24
+
+xdg-user-dirs-update
+
+# Tell KWin which programs may manage windows, before it starts.
+kbuildsycoca6 >/dev/null 2>&1
+
+log="${XDG_RUNTIME_DIR:-/tmp}/nos-session.log"
+exec kwin_wayland_wrapper --xwayland --exit-with-session=/usr/lib/nos/start-shell >"$log" 2>&1

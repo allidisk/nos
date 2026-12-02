@@ -1,0 +1,11 @@
+[Unit]
+Description=Tidy up nOS snapshots
+ConditionPathExists=/etc/nos/boot.json
+RequiresMountsFor=/.snapshots /boot
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/nos/system tidy
+Nice=10
+IOSchedulingClass=idle

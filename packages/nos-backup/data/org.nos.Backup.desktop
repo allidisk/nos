@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=nOS Backup
+GenericName=Backups
+Comment=A copy of everyone's files on another disk, every day
+Exec=nos-backup
+Icon=org.nos.Backup
+Categories=System;Utility;
+Keywords=backup;restore;copy;disk;files;
+StartupWMClass=org.nos.Backup

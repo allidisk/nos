@@ -1,0 +1,18 @@
+cmake_minimum_required(VERSION 3.25)
+project(nos-writer CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_AUTOMOC ON)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Qml Quick DBus)
+find_package(KF6SyntaxHighlighting REQUIRED)
+add_executable(nos-writer src/main.cpp src/paper.cpp src/paper.h src/shelf.cpp src/shelf.h src/sheet.cpp src/sheet.h)
+qt_add_resources(nos-writer ui PREFIX /writer BASE qml FILES qml/Main.qml qml/Page.qml qml/FindBar.qml qml/Start.qml)
+target_link_libraries(nos-writer PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::DBus KF6::SyntaxHighlighting)
+install(TARGETS nos-writer DESTINATION bin)
+
+# Not installed. Build with -DTESTS=ON (see build/test-writer.sh).
+option(TESTS "Build the text test" OFF)
+if(TESTS)
+  add_executable(texttest test/texttest.cpp src/sheet.cpp src/sheet.h)
+  target_include_directories(texttest PRIVATE src)
+  target_link_libraries(texttest PRIVATE Qt6::Core)
+endif()

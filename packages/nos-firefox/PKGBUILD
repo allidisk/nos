@@ -1,0 +1,21 @@
+pkgname=nos-firefox
+pkgver=0.2.2
+pkgrel=1
+pkgdesc='Firefox defaults and styling for nOS (Firefox itself is unchanged)'
+arch=(any)
+license=(MIT)
+depends=(firefox nos-shell python)
+backup=(etc/firefox/policies/policies.json)
+
+makedepends=(libarchive)
+
+build() {
+  (cd "$startdir/home" && bsdtar -c --format zip -f "$srcdir/home.xpi" *)
+}
+
+package() {
+  install -Dm644 "$srcdir/home.xpi" "$pkgdir/usr/lib/firefox/browser/extensions/home@nos.invalid.xpi"
+  install -Dm644 "$startdir/nos.js" "$pkgdir/usr/lib/firefox/browser/defaults/preferences/nos.js"
+  install -Dm644 "$startdir/policies.json" -t "$pkgdir/etc/firefox/policies"
+  install -Dm755 "$startdir/firefox-style" -t "$pkgdir/usr/lib/nos"
+}

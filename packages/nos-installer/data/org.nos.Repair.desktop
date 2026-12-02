@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=nOS Repair
+GenericName=Repair
+Comment=For when an installed nOS won't start or acts up
+Exec=nos-repair
+Icon=org.nos.Repair
+Categories=System;
+Keywords=repair;fix;rescue;recovery;snapshot;reinstall;boot;
+StartupWMClass=org.nos.Repair

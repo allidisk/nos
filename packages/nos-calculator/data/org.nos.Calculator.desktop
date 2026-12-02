@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=nOS Calculator
+GenericName=Calculator
+Comment=Add it up, or turn it into something else
+Exec=nos-calculator
+Icon=org.nos.Calculator
+Categories=Utility;Calculator;
+Keywords=math;sum;convert;units;hex;binary;
+StartupWMClass=org.nos.Calculator

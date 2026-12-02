@@ -1,0 +1,9 @@
+out/
+downloads/
+# Signing keys never belong in the repository.
+*.key
+*.pem
+*.pfx
+*.p12
+wsl/
+.claude/

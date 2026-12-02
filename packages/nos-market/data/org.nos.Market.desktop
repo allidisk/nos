@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=nOS Market
+GenericName=App store
+Comment=Find something new
+Exec=nos-market
+Icon=org.nos.Market
+Categories=System;PackageManager;
+Keywords=apps;install;store;flathub;software;
+StartupWMClass=org.nos.Market

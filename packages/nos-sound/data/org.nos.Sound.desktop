@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=nOS Sound
+GenericName=Music and recordings
+Comment=Play it, record it, bend it
+Exec=nos-sound %f
+Icon=org.nos.Sound
+Categories=AudioVideo;Audio;Player;Recorder;
+Keywords=music;songs;sound;record;microphone;audio;
+MimeType=audio/mpeg;audio/flac;audio/ogg;audio/x-vorbis+ogg;audio/x-opus+ogg;audio/mp4;audio/aac;audio/x-wav;audio/vnd.wave;audio/x-ms-wma;audio/x-aiff;audio/x-ape;audio/x-wavpack;audio/x-matroska;audio/x-musepack;audio/x-tta;audio/ac3;audio/AMR;
+StartupWMClass=org.nos.Sound

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Toadstool
+GenericName=Files
+Comment=Everything you keep, in one place
+Exec=toadstool %u
+Icon=org.nos.Toadstool
+Categories=System;FileManager;
+Keywords=files;folders;browse;documents;
+MimeType=inode/directory;
+StartupWMClass=org.nos.Toadstool

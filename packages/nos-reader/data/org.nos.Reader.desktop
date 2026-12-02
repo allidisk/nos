@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=nOS Reader
+GenericName=Document viewer
+Comment=Read PDFs
+Exec=nos-reader %f
+Icon=org.nos.Reader
+Categories=Office;Viewer;
+Keywords=pdf;document;read;book;manual;
+MimeType=application/pdf;
+StartupWMClass=org.nos.Reader

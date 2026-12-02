@@ -1,0 +1,10 @@
+{
+    "KPackageStructure": "KWin/Decoration",
+    "KPlugin": {
+        "Id": "kwin4_decoration_qml_nos",
+        "Name": "nOS",
+        "Description": "nOS window frame",
+        "License": "MIT",
+        "Version": "0.3"
+    }
+}

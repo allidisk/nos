@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=nOS Photos
+GenericName=Pictures
+Comment=Your pictures, all in one place
+Exec=nos-photos %f
+Icon=org.nos.Photos
+Categories=Graphics;Viewer;Photography;
+Keywords=photos;pictures;images;gallery;crop;edit;
+MimeType=image/jpeg;image/png;image/gif;image/webp;image/bmp;image/svg+xml;image/tiff;image/heif;image/heic;image/avif;image/jxl;image/qoi;image/vnd.microsoft.icon;image/x-tga;image/x-xcf;image/vnd.adobe.photoshop;image/x-adobe-dng;image/x-canon-cr2;image/x-canon-cr3;image/x-nikon-nef;image/x-sony-arw;image/x-fuji-raf;image/x-olympus-orf;image/x-panasonic-rw2;
+StartupWMClass=org.nos.Photos

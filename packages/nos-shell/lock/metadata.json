@@ -1,0 +1,11 @@
+{
+    "KPackageStructure": "Plasma/Shell",
+    "KPlugin": {
+        "Id": "org.nos.shell",
+        "Name": "nOS",
+        "Description": "nOS lock screen",
+        "License": "MIT",
+        "Version": "0.4"
+    },
+    "X-Plasma-APIVersion": "2"
+}

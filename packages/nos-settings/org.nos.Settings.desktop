@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Settings
+Comment=Make it yours
+Exec=nos-settings
+Icon=org.nos.Settings
+Categories=Settings;System;
+Keywords=preferences;wifi;sound;screen;password;keyboard;
+StartupWMClass=org.nos.Settings

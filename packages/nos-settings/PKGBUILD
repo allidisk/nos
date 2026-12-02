@@ -1,0 +1,23 @@
+pkgname=nos-settings
+pkgver=0.2.0
+pkgrel=1
+pkgdesc='nOS settings'
+arch=(x86_64)
+license=(MIT)
+depends=(nos-shell quickshell kconfig libkscreen polkit xkeyboard-config)
+makedepends=(cmake ninja extra-cmake-modules)
+options=(!debug)
+
+build() {
+  cmake -S "$startdir/plugin" -B "$srcdir/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -Wno-author
+  cmake --build "$srcdir/build"
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install "$srcdir/build"
+  install -Dm644 "$startdir/plugin/qmldir" -t "$pkgdir/usr/lib/qt6/qml/Nos/System"
+  install -Dm644 "$startdir"/qml/*.qml -t "$pkgdir/usr/share/nos/settings"
+  install -Dm755 "$startdir/nos-settings" -t "$pkgdir/usr/bin"
+  install -Dm644 "$startdir/org.nos.Settings.desktop" -t "$pkgdir/usr/share/applications"
+  install -Dm644 "$startdir/org.nos.Settings.svg" -t "$pkgdir/usr/share/icons/hicolor/scalable/apps"
+}

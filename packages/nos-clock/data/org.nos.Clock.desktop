@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=nOS Clock
+GenericName=Alarms, timers and world clocks
+Comment=Alarms, timers and the time elsewhere
+Exec=nos-clock
+Icon=org.nos.Clock
+Categories=Utility;Clock;
+Keywords=alarm;timer;stopwatch;time;world;clock;
+StartupWMClass=org.nos.Clock

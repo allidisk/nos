@@ -1,0 +1,7 @@
+#!/bin/sh
+# The login screen: KWin with our greeter inside, as the unprivileged greeter user.
+export XDG_CURRENT_DESKTOP=nOS XDG_SESSION_TYPE=wayland XDG_MENU_PREFIX=nos-
+export QT_QPA_PLATFORM=wayland XCURSOR_THEME=breeze_cursors XCURSOR_SIZE=24
+export HOME=/var/lib/nos/greeter
+export XDG_CONFIG_HOME=$HOME/.config XDG_CACHE_HOME=$HOME/.cache XDG_STATE_HOME=$HOME/.state
+exec kwin_wayland --no-lockscreen --no-global-shortcuts --exit-with-session="/usr/bin/quickshell --path /usr/share/nos/greeter"

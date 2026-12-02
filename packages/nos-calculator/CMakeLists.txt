@@ -1,0 +1,17 @@
+cmake_minimum_required(VERSION 3.25)
+project(nos-calculator CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_AUTOMOC ON)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Qml Quick DBus)
+add_executable(nos-calculator src/main.cpp src/sums.cpp src/sums.h src/desk.cpp src/desk.h)
+qt_add_resources(nos-calculator ui PREFIX /calculator BASE qml FILES qml/Main.qml qml/Pad.qml qml/Convert.qml qml/Bases.qml)
+target_link_libraries(nos-calculator PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::DBus mpfr)
+install(TARGETS nos-calculator DESTINATION bin)
+
+# Not installed. Build with -DTESTS=ON (see build/test-calculator.sh).
+option(TESTS "Build the math test" OFF)
+if(TESTS)
+  add_executable(sumstest test/sumstest.cpp src/sums.cpp src/sums.h src/desk.cpp src/desk.h)
+  target_include_directories(sumstest PRIVATE src)
+  target_link_libraries(sumstest PRIVATE Qt6::Core Qt6::Gui Qt6::Qml mpfr)
+endif()

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>nOS desktop mockup</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg id="wall" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <g><circle class="sa" cx="1330" cy="760" r="330"/><path class="sb" d="M830 900a230 230 0 0 1 460 0z"/>
+  <rect class="sc float" x="1120" y="250" width="150" height="150" rx="42"/>
+  <circle class="sb float" cx="1400" cy="240" r="62" style="animation-delay:-3s"/>
+  <path class="sa float" d="M960 520h110a55 55 0 0 1 0 110H960z" style="animation-delay:-5s"/>
+  <circle class="sc" cx="1330" cy="760" r="120"/></g>
+</svg>
+<section id="hello" aria-label="Clock"><div class="time"></div><div class="date"></div></section>
+<main id="wins"></main>
+<section id="home" hidden aria-label="Home"></section>
+<section id="quick" hidden aria-label="Quick settings"></section>
+<footer id="dock"></footer>
+<div id="toast" role="status"></div>
+<div id="ask" hidden role="dialog" aria-modal="true"></div>
+<section id="welcome" class="full" hidden></section>
+<section id="boot" class="full"><div class="logo" aria-label="nOS"><i>n</i><i>O</i><i>S</i></div><button id="start" class="btn go">Press to start</button></section>
+<div id="dim"></div>
+<script src="app.js"></script>
+</body>
+</html>

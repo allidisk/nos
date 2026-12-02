@@ -1,0 +1,502 @@
+#!/usr/bin/env python3
+"""Looks after nOS itself: snapshots, going back to one, and updates. Runs as the administrator, and only on an installed nOS.
+
+A snapshot is a read-only copy of the system (not of anyone's files, which live elsewhere) plus the kernel that belongs to it.
+  /.snapshots/ID/root   the system          /.snapshots/ID.json   what it is (readable by everyone)
+  /boot/old/HASH/       the kernels it starts with, shared between snapshots that have the same ones
+"""
+import ctypes, datetime, fcntl, glob, hashlib, json, os, pathlib, re, shutil, signal, subprocess, sys, tempfile, threading, time
+
+P = pathlib.Path
+CONF, SNAPS, BOOT, RUN = P("/etc/nos/boot.json"), P("/.snapshots"), P("/boot"), P("/run/nos")
+OLD, HOLD, LEAVING, STATE, LOG = BOOT / "old", RUN / "hold", RUN / "leaving", RUN / "update.json", P("/var/log/nos-update.log")
+CACHE, REPO = P("/var/cache/pacman/pkg"), P("/var/lib/nos/repo")
+ID = re.compile(r"\d{8}-\d{6}\Z")
+KEEP_AUTO, KEEP_MIN = 8, 2                  # how many of our own making stay, and how many stay even when the disk is full
+MB, GB = 1 << 20, 1 << 30
+ENV = {"PATH": "/usr/bin", "LANG": "C.UTF-8", "HOME": "/root"}
+
+SAFE = set()                                # snapshots that must not be cleared away right now
+
+class Stop(Exception):
+    """Something worth telling the person in words."""
+
+def run(*cmd, check=True, timeout=1800):
+    r = subprocess.run([str(c) for c in cmd], capture_output=True, text=True, timeout=timeout, env=ENV, stdin=subprocess.DEVNULL)
+    if check and r.returncode:
+        raise Stop(f"{P(str(cmd[0])).name} did not work: {(r.stderr or r.stdout).strip()[-300:]}")
+    return r.stdout
+
+def put(at, data, mode=0o644):
+    tmp = at.with_name(at.name + ".new")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+    with open(fd, "wb") as f:
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
+    os.chmod(tmp, mode)
+    os.replace(tmp, at)
+
+def copy(a, b):
+    tmp = b.with_name(b.name + ".new")
+    with open(a, "rb") as x, open(tmp, "wb") as y:
+        shutil.copyfileobj(x, y, MB)
+        y.flush()
+        os.fsync(y.fileno())
+    if digest(a) != digest(tmp):
+        tmp.unlink()
+        raise Stop("A kernel could not be copied correctly.")
+    os.replace(tmp, b)
+
+def digest(f):
+    with open(f, "rb") as h:
+        return hashlib.file_digest(h, "sha256").hexdigest()
+
+def trying():
+    """The snapshot that is being tried out right now, if any."""
+    m = re.search(r"(?:^|\s)nos\.snapshot=(\S+)", P("/proc/cmdline").read_text())
+    return m[1] if m and ID.match(m[1]) else None
+
+def ready():
+    if not CONF.exists():
+        raise Stop("This only works on an installed nOS.")
+    for m in (SNAPS, BOOT):
+        if not os.path.ismount(m):
+            raise Stop(f"{m} is not there, so nothing was done.")
+
+def alive(f):
+    try:
+        os.kill(int(f.read_text()), 0)
+        return True
+    except (OSError, ValueError):
+        return False
+
+class Lock:
+    def __enter__(self):
+        RUN.mkdir(exist_ok=True)
+        self.f = open(RUN / "lock", "w")
+        fcntl.flock(self.f, fcntl.LOCK_EX)
+    def __exit__(self, *_):
+        self.f.close()
+
+# --- snapshots
+
+def all_snapshots():
+    out = []
+    for f in sorted(SNAPS.glob("*.json")):
+        try:
+            s = json.loads(f.read_text())
+        except (OSError, ValueError):
+            continue
+        if ID.match(f.stem) and isinstance(s, dict) and s.get("id") == f.stem and (SNAPS / f.stem / "root").is_dir():
+            out.append(s)
+    return out
+
+def kernels(at=BOOT):
+    return [k for k in sorted(at.glob("vmlinuz-*")) if not k.name.endswith(".new") and (at / f"initramfs-{k.name[8:]}.img").exists()]
+
+def room(at):
+    v = os.statvfs(at)
+    return v.f_bavail * v.f_frsize
+
+def drop(sid):
+    (SNAPS / f"{sid}.json").unlink(missing_ok=True)
+    root = SNAPS / sid / "root"
+    if root.exists():
+        run("btrfs", "subvolume", "delete", root)
+    shutil.rmtree(SNAPS / sid, ignore_errors=True)
+    clean_kernels()
+
+def clean_kernels(also=None):
+    used = {s.get("set") for s in all_snapshots()} | {also}
+    for d in OLD.iterdir() if OLD.is_dir() else []:
+        if d.name not in used:
+            shutil.rmtree(d, ignore_errors=True)
+
+def least_useful(auto):
+    """Which of these (oldest first) to let go: an old one, or else the one that came soonest after another. The newest two always stay."""
+    if auto[0]["at"] < time.time() - 60 * 86400 or len(auto) <= KEEP_MIN + 1:
+        return auto[0]
+    return min(auto[1:-2], key=lambda s: s["at"] - auto[auto.index(s) - 1]["at"])
+
+def make_room():
+    auto = [s for s in all_snapshots() if s["kind"] != "mine" and s["id"] != trying() and s["id"] not in SAFE]
+    while len(auto) >= KEEP_AUTO or (len(auto) > KEEP_MIN and room(SNAPS) < 8 * GB):
+        s = least_useful(auto)
+        auto.remove(s)
+        drop(s["id"])
+    if room(SNAPS) < 1.5 * GB:
+        raise Stop("The disk is nearly full. A snapshot needs at least 1.5 GB free.")
+
+def keep_kernels():
+    """Puts the kernels of right now away, and says under which name."""
+    ks = kernels()
+    if not ks:
+        raise Stop("There is no kernel in /boot.")
+    files = [f for k in ks for f in (k, BOOT / f"initramfs-{k.name[8:]}.img")]
+    name = hashlib.sha256("".join(f.name + digest(f) for f in files).encode()).hexdigest()[:16]
+    at = OLD / name
+    if at.is_dir() and all((at / f.name).exists() and (at / f.name).stat().st_size == f.stat().st_size for f in files):
+        return name
+    need = sum(f.stat().st_size for f in files) + 350 * MB      # an update needs some to work in, too
+    clean_kernels()
+    while room(BOOT) < need:
+        auto = [s for s in all_snapshots() if s["kind"] != "mine" and s["id"] != trying() and s["id"] not in SAFE]
+        if len({s["set"] for s in auto}) < 2:
+            raise Stop("The start-up partition is full. Remove a snapshot you made yourself, then try again.")
+        drop(auto[0]["id"])
+    tmp = OLD / (name + ".part")
+    shutil.rmtree(tmp, ignore_errors=True)
+    shutil.rmtree(at, ignore_errors=True)
+    tmp.mkdir(parents=True)
+    for f in files:
+        copy(f, tmp / f.name)
+    os.rename(tmp, at)
+    return name
+
+def take(kind, words, source="/"):
+    make_room()
+    kset = keep_kernels()
+    now = datetime.datetime.now().astimezone()
+    sid = now.strftime("%Y%m%d-%H%M%S")
+    while (SNAPS / sid).exists():
+        now += datetime.timedelta(seconds=1)
+        sid = now.strftime("%Y%m%d-%H%M%S")
+    (SNAPS / sid).mkdir(mode=0o700)
+    root = SNAPS / sid / "root"
+    try:
+        run("btrfs", "subvolume", "snapshot", source, root)
+        (root / "var/lib/pacman/db.lck").unlink(missing_ok=True)
+        for extra in ("var/tmp",):
+            for f in (root / extra).iterdir() if (root / extra).is_dir() else []:
+                shutil.rmtree(f, ignore_errors=True) if f.is_dir() and not f.is_symlink() else f.unlink(missing_ok=True)
+        run("btrfs", "property", "set", root, "ro", "true")
+        put(SNAPS / f"{sid}.json", json.dumps({"id": sid, "at": int(now.timestamp()), "kind": kind, "what": words, "set": kset, "kernels": [k.name for k in kernels(OLD / kset)]}).encode())
+    except BaseException:
+        if root.exists():
+            subprocess.run(["btrfs", "subvolume", "delete", str(root)], capture_output=True)
+        shutil.rmtree(SNAPS / sid, ignore_errors=True)
+        raise
+    return sid
+
+def menu():
+    run("/usr/lib/nos/boot-menu")
+
+def hook():
+    """Called by pacman before it changes anything."""
+    if not CONF.exists() or subprocess.run(["systemd-detect-virt", "--chroot", "--quiet"]).returncode == 0:
+        return
+    if LEAVING.exists() or trying():
+        raise Stop("This nOS is about to be replaced by a snapshot. Restart first." if LEAVING.exists() else "You are trying out a snapshot, and nothing you change stays. Choose \"Keep this one\" in the Market first.")
+    if alive(HOLD):
+        return
+    names = sys.stdin.read().split()
+    with Lock():
+        ready()
+        take("update", f"Before changing {names[0] if len(names) == 1 else str(len(names)) + ' packages'}")
+        menu()
+
+def exchange(a, b):
+    """Swaps two folders in one go, so that there is never a moment without one."""
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.renameat2(-100, os.fsencode(a), -100, os.fsencode(b), 2):
+        raise Stop(f"The systems could not be swapped: {os.strerror(ctypes.get_errno())}. Nothing was changed.")
+
+def go_back(sid):
+    with Lock():
+        ready()
+        if alive(HOLD) or subprocess.run(["pgrep", "-x", "pacman"], capture_output=True).returncode == 0:
+            raise Stop("Something is being installed right now. Wait for that first.")
+        if LEAVING.exists():
+            raise Stop("That is already done. Restart to use it.")
+        s = next((x for x in all_snapshots() if x["id"] == sid), None)
+        if not s:
+            raise Stop("That snapshot is gone.")
+        conf = json.loads(CONF.read_text())
+        kset = OLD / s["set"]
+        ks = kernels(kset)
+        if not ks:
+            raise Stop("The kernel of that snapshot is gone, so it could not start.")
+        SAFE.add(sid)
+        top = P(tempfile.mkdtemp(prefix="nos-top-", dir="/run"))
+        try:
+            run("mount", "-t", "btrfs", "-o", "subvolid=5", f"/dev/disk/by-uuid/{conf['root']}", top)
+            # Where we are now is kept too, so going back can itself be undone.
+            # (Without a kernel, as after a power cut in the middle of an update, it could not start anyway.)
+            if kernels():
+                take("back", "Before going back", top / "@")
+            if not any(x["id"] == sid for x in all_snapshots()) or not kernels(kset):
+                raise Stop("There was no room to keep both. Nothing was changed.")
+            new = top / f"@old-{int(time.time())}"
+            run("btrfs", "subvolume", "snapshot", top / "@snapshots" / sid / "root", new)
+            try:
+                for f in ("etc/nos/boot.json", "etc/fstab"):
+                    shutil.copy2(top / "@" / f, new / f)
+                exchange(new, top / "@")
+            except BaseException:
+                subprocess.run(["btrfs", "subvolume", "delete", str(new)], capture_output=True)
+                raise
+            LEAVING.write_text(sid)
+            for k in ks:
+                for n in (k.name, f"initramfs-{k.name[8:]}.img"):
+                    copy(kset / n, BOOT / n)
+            for k in kernels():
+                if k.name not in {x.name for x in ks}:
+                    k.unlink()
+                    (BOOT / f"initramfs-{k.name[8:]}.img").unlink()
+            menu()
+            os.sync()
+        finally:
+            subprocess.run(["umount", "-l", str(top)], capture_output=True)
+            try:
+                top.rmdir()
+            except OSError:
+                pass
+
+def tidy():
+    """At every start: throws away what is no longer needed."""
+    ready()
+    if trying():
+        return
+    with Lock():
+        os.chmod(SNAPS, 0o755)
+        conf = json.loads(CONF.read_text())
+        top = P(tempfile.mkdtemp(prefix="nos-top-", dir="/run"))
+        run("mount", "-t", "btrfs", "-o", "subvolid=5", f"/dev/disk/by-uuid/{conf['root']}", top)
+        try:
+            for d in top.glob("@old-*"):
+                run("btrfs", "subvolume", "delete", "-R", d, check=False)
+        finally:
+            subprocess.run(["umount", "-l", str(top)], capture_output=True)
+            top.rmdir()
+        have = {s["id"] for s in all_snapshots()}
+        for d in SNAPS.iterdir():
+            if d.is_dir() and ID.match(d.name) and d.name not in have:
+                drop(d.name)
+        clean_kernels()
+        menu()
+
+# --- updates
+
+def tell(state, step="", part=-1.0, **more):
+    put(STATE, json.dumps({"state": state, "step": step, "part": round(part, 3), **more}).encode())
+
+def pacman(*args, seen=None):
+    """Runs pacman, hands each line to seen, and returns the last complaint if it failed."""
+    with open(LOG, "a") as log:
+        log.write(f"{time.strftime('%F %T')} $ pacman {' '.join(args)}\n")
+        log.flush()
+        p = subprocess.Popen(["pacman", "--noconfirm", "--noprogressbar", *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, errors="replace", env=ENV)
+        worst = ""
+        for line in p.stdout:
+            log.write(line)
+            log.flush()
+            line = line.strip()
+            if line.startswith("error:"):
+                worst = line[7:]
+            if seen:
+                seen(line)
+        if p.wait():
+            return worst or f"pacman stopped ({p.returncode})"
+    return ""
+
+def update_now():
+    signal.signal(signal.SIGHUP, signal.SIG_IGN)
+    ready()
+    LOG.write_text("")
+    os.chmod(LOG, 0o600)
+    HOLD.write_text(str(os.getpid()))
+    sid = None
+    inside = False
+    try:
+        tell("running", "look")
+        bad = pacman("-Sy")
+        if bad:
+            raise Stop(f"The list of updates could not be fetched. Is the internet there? ({bad})")
+        names = run("pacman", "-Sup", "--print-format", "%n").split()
+        if not names:
+            tell("done", changed=0)
+            return
+        tell("running", "download", 0)
+        rows = [l.rsplit(" ", 1) for l in run("pacman", "-Sup", "--print-format", "%f %s").splitlines()]
+        total = sum(int(s) for _, s in rows if s.isdigit())
+        over = threading.Event()
+        def watch():
+            # pacman says nothing about how far it is, but its files show it.
+            while not over.wait(0.7):
+                have = 0
+                for f, _ in rows:
+                    for g in (CACHE / f, *CACHE.glob(f"download-*/{glob.escape(f)}*")):
+                        try:
+                            have = have + g.stat().st_size if not g.name.endswith(".sig") else have
+                        except OSError:
+                            pass
+                if total and not over.is_set():
+                    tell("running", "download", min(0.99, max(0, have - first) / total))
+        first = sum((CACHE / f).stat().st_size for f, s in rows if s == "0" and (CACHE / f).exists())
+        t = threading.Thread(target=watch, daemon=True)
+        t.start()
+        try:
+            bad = pacman("-Suw")
+        finally:
+            over.set()
+            t.join()
+        if bad:
+            raise Stop(f"The updates could not be downloaded. ({bad})")
+        tell("running", "snapshot")
+        with Lock():
+            sid = take("update", f"Before updating {len(names)} package{'s' if len(names) > 1 else ''}")
+            menu()
+        tell("running", "install", 0, snapshot=sid)
+        done = 0
+        inside = True
+        def put_in(line):
+            nonlocal done
+            if re.match(r"(upgrading|installing|reinstalling|downgrading) \S+\.\.\.", line):
+                done += 1
+                tell("running", "install", min(1, done / len(names)), snapshot=sid)
+            elif re.match(r":: Running post-transaction hooks", line):
+                tell("running", "finish", snapshot=sid)
+        if "archlinux-keyring" in names:
+            bad = pacman("-S", "--needed", "archlinux-keyring", seen=put_in)
+            if bad:
+                raise Stop(bad)
+        bad = pacman("-Su", seen=put_in)
+        if bad:
+            raise Stop(bad)
+        with Lock():
+            menu()
+        os.sync()
+        tell("done", changed=len(names), snapshot=sid)
+    except Exception as e:
+        with open(LOG, "a") as f:
+            f.write(f"stopped: {e!r}\n")
+        tell("failed", why=str(e) if isinstance(e, Stop) else "It stopped for a reason nOS does not know. The details are in /var/log/nos-update.log.", touched=inside, snapshot=sid)
+        raise SystemExit(1)
+    finally:
+        HOLD.unlink(missing_ok=True)
+
+def update():
+    """Starts the update as a job of its own, so that closing the window does not stop it."""
+    ready()
+    if trying() or LEAVING.exists():
+        raise Stop("You are trying out a snapshot. Keep it or leave it first.")
+    if alive(HOLD):
+        return
+    if P("/var/lib/pacman/db.lck").exists():
+        if subprocess.run(["pgrep", "-x", "pacman"], capture_output=True).returncode == 0:
+            raise Stop("Something else is installing right now. Try again in a moment.")
+        P("/var/lib/pacman/db.lck").unlink()        # left behind by one that was cut off
+    tell("running", "look")
+    subprocess.run(["systemctl", "reset-failed", "nos-update.service"], capture_output=True)
+    run("systemd-run", "--unit=nos-update", "--collect", "--property=KillMode=mixed", "--description=nOS update", "systemd-inhibit", "--what=shutdown:sleep:idle:handle-lid-switch", "--mode=block", "--who=nOS", "--why=An update is being put in", "/usr/lib/nos/system", "update-now")
+
+def early_nvidia(root="/"):
+    """NVIDIA's driver has to be in the start-up image, so the picture is there from the start."""
+    conf = P(root) / "etc/mkinitcpio.conf.d/nos.conf"
+    text = conf.read_text()
+    if "nvidia_drm" in text:
+        return False
+    text = re.sub(r"MODULES=\(([^)]*)\)", lambda m: f"MODULES=({m[1]} nvidia nvidia_modeset nvidia_uvm nvidia_drm)".replace("( ", "("), text)
+    put(conf, re.sub(r" kms\b", "", text).encode())
+    return True
+
+def graphics():
+    """Puts in what this computer's graphics cards are missing (Vulkan, video decoding, NVIDIA's driver), as for a new card.
+    A snapshot is taken first, as for any change."""
+    ready()
+    if trying() or alive(HOLD):
+        raise Stop("Not now: an update is running, or you are trying a snapshot.")
+    g = json.loads(run("/usr/lib/nos/graphics"))
+    if not g["missing"]:
+        return
+    bad = pacman("-Syu", "--needed", *g["missing"])
+    if bad:
+        raise Stop(f"The drivers could not be put in. Is the internet there? ({bad})")
+    if "nvidia" in g["missingMakers"] and early_nvidia():
+        run("mkinitcpio", "-P", timeout=900)
+
+def from_image(path):
+    """Takes nOS's own packages out of a newer image. The next update puts them in."""
+    ready()
+    if trying():
+        raise Stop("You are trying out a snapshot. Keep it or leave it first.")
+    f = P(path)
+    if not f.is_absolute() or not f.is_file():
+        raise Stop("That is not a file.")
+    if alive(HOLD):
+        raise Stop("Wait for the update first.")
+    base = P(tempfile.mkdtemp(prefix="nos-image-", dir="/run"))
+    a, b = base / "iso", base / "sys"
+    a.mkdir(); b.mkdir()
+    opts = "ro,loop,nosuid,nodev,noexec"
+    try:
+        try:
+            run("mount", "-t", "iso9660", "-o", opts, f, a)
+            run("mount", "-t", "squashfs", "-o", opts, a / "nos/x86_64/airootfs.sfs", b)
+        except Stop:
+            raise Stop("That file is not an nOS image.") from None
+        src = b / "var/lib/nos/repo"
+        pk = sorted(src.glob("*.pkg.tar.*")) if src.is_dir() else []
+        if not (src / "nos.db").exists() or not any(x.name.startswith("nos-shell-") for x in pk):
+            raise Stop("That image has no nOS packages in it.")
+        new, gone = REPO.with_name("repo.new"), REPO.with_name("repo.old")
+        for d in (new, gone):
+            shutil.rmtree(d, ignore_errors=True)
+        shutil.copytree(src, new, symlinks=True)
+        for x in pk:
+            if digest(x) != digest(new / x.name):
+                shutil.rmtree(new)
+                raise Stop("The image could not be read correctly.")
+        os.rename(REPO, gone)
+        os.rename(new, REPO)
+        shutil.rmtree(gone)
+        # Same names with other contents must not be taken from the cache.
+        for x in pk:
+            (CACHE / x.name).unlink(missing_ok=True)
+    finally:
+        for m in (b, a):
+            subprocess.run(["umount", str(m)], capture_output=True)
+        shutil.rmtree(base, ignore_errors=True) if not any(os.path.ismount(m) for m in (a, b)) else None
+
+def main():
+    os.umask(0o022)
+    if os.geteuid():
+        print("This needs the administrator.", file=sys.stderr)
+        return 1
+    os.environ["PATH"] = ENV["PATH"]
+    RUN.mkdir(exist_ok=True)
+    what, rest = (sys.argv[1] if len(sys.argv) > 1 else ""), sys.argv[2:]
+    try:
+        if what == "hook": hook()
+        elif what == "tidy": tidy()
+        elif what == "update": update()
+        elif what == "update-now": update_now()
+        elif what in ("graphics", "nvidia"): graphics()
+        elif what == "from-image" and len(rest) == 1: from_image(rest[0])
+        elif what == "take":
+            with Lock():
+                ready()
+                if trying(): raise Stop("You are already in a snapshot.")
+                take("mine", "Made by you")
+                menu()
+        elif what in ("drop", "keep") and len(rest) == 1 and ID.match(rest[0]):
+            if what == "keep":
+                go_back(rest[0])
+                subprocess.Popen(["systemctl", "reboot"])
+            else:
+                with Lock():
+                    ready()
+                    if rest[0] == trying(): raise Stop("You are in that snapshot right now.")
+                    drop(rest[0])
+                    menu()
+        else:
+            print("system take | drop ID | keep ID | update | from-image FILE | tidy", file=sys.stderr)
+            return 2
+    except (Stop, subprocess.TimeoutExpired, OSError) as e:
+        print(str(e), file=sys.stderr)
+        return 1
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main())

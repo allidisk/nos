@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=org.nos.Clock
+Exec=/usr/lib/nos/clockd
+SystemdService=nos-clockd.service

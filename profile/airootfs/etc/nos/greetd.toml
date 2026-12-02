@@ -1,0 +1,11 @@
+[terminal]
+vt = 1
+
+# Live image: straight in as the player account, once per boot. Log out to see user select.
+[initial_session]
+command = "nos-session"
+user = "player"
+
+[default_session]
+command = "/usr/lib/nos/greeter"
+user = "greeter"

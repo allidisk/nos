@@ -1,0 +1,21 @@
+#!/bin/sh
+# Runs inside KWin. Restarts the shell if it crashes, but gives up if it cannot stay up.
+dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XAUTHORITY \
+  XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE XDG_MENU_PREFIX PLASMA_DEFAULT_SHELL \
+  QT_QPA_PLATFORM QT_QUICK_CONTROLS_STYLE XCURSOR_THEME XCURSOR_SIZE
+
+# The shell watches these for new apps, but only if they exist when it starts.
+mkdir -p "$HOME/.local/share/applications" "$HOME/.local/share/icons" "$HOME/.local/share/flatpak/exports/share/applications" "$HOME/.local/share/flatpak/exports/share/icons"
+
+grep -q "nos.recovery=1" /proc/cmdline && export NOS_RECOVERY=1
+log="${XDG_RUNTIME_DIR:-/tmp}/nos-shell.log"
+(sleep 2; pw-play --volume 0.6 /usr/share/nos/sounds/boot.wav) >/dev/null 2>&1 &
+fast=0
+while [ "$fast" -lt 4 ]; do
+  began=$(date +%s)
+  /usr/bin/quickshell --path /usr/share/nos/shell >>"$log" 2>&1
+  if [ $(($(date +%s) - began)) -lt 10 ]; then fast=$((fast + 1)); else fast=0; fi
+  sleep 1
+done
+# Last resort: a terminal, so nobody is left with an empty screen. Closing it ends the session.
+exec foot --title "The nOS shell keeps stopping. Log: $log"

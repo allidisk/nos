@@ -1,0 +1,10 @@
+[Unit]
+Description=Back up every day, and soon after a backup disk is plugged back in
+
+[Timer]
+OnBootSec=15min
+OnUnitActiveSec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target

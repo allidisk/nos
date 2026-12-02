@@ -1,0 +1,439 @@
+#!/usr/bin/env python3
+"""Backs up everyone's files to another disk, as plain folders that any computer can open (Windows too).
+
+On the backup disk:  nOS Backups/<computer>/<YYYY-MM-DD HHMM>/home/<person>/...
+Each backup looks complete, but files that did not change are shared with the one before (hard links), so a
+day's backup only takes the room of what changed. A backup that was cut off stays a ".partial" folder and is
+finished next time.
+
+  backup disks               the disks it could use (anyone may ask)
+  backup use UUID            back up to this partition from now on
+  backup prepare DISK FPR    give an empty disk one partition for backups (erases nothing: it must be empty)
+  backup now | scheduled     back up now; "scheduled" only when one is due and the disk is there
+  backup open | close        show the backups read-only, for copying files back by hand
+  backup restore ID USER     put a person's files back as they were, without removing newer ones
+  backup off                 stop backing up
+"""
+import datetime, fcntl, hashlib, json, os, pathlib, pwd, re, shutil, signal, socket, subprocess, sys, time
+
+P = pathlib.Path
+CONF, RUN = P("/etc/nos/backup.json"), P("/run/nos")
+STATE, DISK = RUN / "backup.json", RUN / "backup-disk"
+LOG = P("/var/log/nos-backup.log")
+ENV = {"PATH": "/usr/bin", "LANG": "C.UTF-8", "HOME": "/root"}
+STAMP = re.compile(r"\d{4}-\d{2}-\d{2} \d{4}\Z")
+# Not worth keeping: made again by the programs themselves, or fetched again.
+SKIP = [".cache", ".local/share/Trash", ".local/share/flatpak", ".var/app/*/cache", ".mozilla/firefox/*/cache2", ".config/*/Cache", ".config/*/GPUCache",
+        ".local/share/baloo", ".thumbnails", "*.part", ".steam/steam/steamapps/shadercache", ".local/share/Steam/steamapps/common", ".local/share/Steam/steamapps/shadercache"]
+GB = 10 ** 9
+
+class Stop(Exception):
+    """Something worth telling the person in words."""
+
+def run(*cmd, check=True, timeout=600):
+    r = subprocess.run([str(c) for c in cmd], capture_output=True, text=True, timeout=timeout, env=ENV, stdin=subprocess.DEVNULL)
+    if check and r.returncode:
+        raise Stop(f"{P(str(cmd[0])).name} did not work: {(r.stderr or r.stdout).strip()[-300:]}")
+    return r.stdout
+
+def log(text):
+    with open(LOG, "a") as f:
+        f.write(time.strftime("%F %T ") + text.rstrip() + "\n")
+
+def put(at, data):
+    tmp = at.with_name(at.name + ".new")
+    with open(tmp, "w") as f:
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, at)
+
+def tell(state, **more):
+    RUN.mkdir(exist_ok=True)
+    put(STATE, json.dumps({"state": state, **more}))
+
+def conf():
+    try:
+        c = json.loads(CONF.read_text())
+        return c if isinstance(c, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+class Lock:
+    def __enter__(self):
+        RUN.mkdir(exist_ok=True)
+        self.f = open(RUN / "backup.lock", "w")
+        try:
+            fcntl.flock(self.f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise Stop("A backup is already running.") from None
+    def __exit__(self, *_):
+        self.f.close()
+
+# --- disks
+
+def ours():
+    """Partitions nOS itself lives on, and the ones Windows starts from: never offered."""
+    keep = set()
+    for at in ("/", "/boot", "/home", "/run/archiso/bootmnt"):
+        keep |= {os.path.realpath(s) for s in run("findmnt", "-n", "-o", "SOURCE", at, check=False).split() if s.startswith("/dev/")}
+    keep = {re.sub(r"\[.*\]$", "", k) for k in keep}
+    try:
+        b = json.loads(P("/etc/nos/boot.json").read_text())
+        for u in (b.get("recovery"), b.get("esp"), b.get("root")):
+            if u:
+                keep |= {os.path.realpath(p) for p in run("blkid", "-o", "device", "-t", f"UUID={u}", check=False).split()}
+    except (OSError, ValueError):
+        pass
+    return keep
+
+def disks():
+    """Disks and partitions a backup could go to, each with why not if it can't."""
+    tree = json.loads(run("lsblk", "-J", "-T", "-b", "-o", "NAME,PATH,TYPE,SIZE,FSTYPE,LABEL,UUID,PARTTYPE,PARTLABEL,MODEL,TRAN,RM,MOUNTPOINTS,FSAVAIL,PTTYPE"))["blockdevices"]
+    keep, out = ours(), []
+    for d in tree:
+        if d["type"] != "disk" or d["path"].startswith(("/dev/zram", "/dev/loop", "/dev/sr")):
+            continue
+        parts = d.get("children") or []
+        used_by_us = any(os.path.realpath(p["path"]) in keep for p in parts) or d["path"] in keep
+        name = (d.get("model") or "Disk").strip()
+        # Empty, or only the part a preparation that was cut off made
+        half = bool(parts) and all(p.get("partlabel") == "nOS Backups" and not p.get("fstype") for p in parts)
+        empty = (not parts and not d.get("fstype") and not d.get("pttype")) or half
+        if empty and not used_by_us:
+            out.append({"disk": d["path"], "name": name, "size": d["size"], "usb": d.get("tran") == "usb", "empty": True, "half": half, "fingerprint": fingerprint(d["path"])})
+        # A disk Windows starts from has its start-up part on it. A backup on the same disk as nOS is no backup.
+        starts = any((p.get("parttype") or "").lower() in ("c12a7328-f81f-11d2-ba4b-00a0c93ec93b", "de94bba4-06d1-4d40-a16a-bfd50179d6ac") for p in parts)
+        for p in parts:
+            fs = p.get("fstype") or ""
+            why = ""
+            if os.path.realpath(p["path"]) in keep:
+                continue
+            if fs not in ("ext4", "btrfs", "xfs", "ntfs", "exfat"):
+                continue
+            if (p.get("parttype") or "").lower() in ("de94bba4-06d1-4d40-a16a-bfd50179d6ac", "c12a7328-f81f-11d2-ba4b-00a0c93ec93b", "e3c9e316-0b5c-4db8-817d-f92df00215ae"):
+                continue      # Windows recovery, start-up and reserved parts
+            if used_by_us:
+                why = "nOS is on this disk. A backup belongs on another one."
+            elif fs == "ntfs" and (starts or has_windows(p)):
+                why = "Windows runs from this disk."
+            if p["size"] < 16 * GB:
+                why = why or "Too small for backups."
+            out.append({"uuid": p.get("uuid") or "", "part": p["path"], "name": f"{name}" + (f", {p['label']}" if p.get("label") else ""), "size": p["size"],
+                        "free": int(p["fsavail"]) if p.get("fsavail") else None, "fs": fs, "usb": d.get("tran") == "usb", "why": why,
+                        "links": fs != "exfat", "has": has_backups(p)})
+    return out
+
+def peek(p, test):
+    at = [m for m in p.get("mountpoints") or [] if m]
+    if at:
+        return test(P(at[0]))
+    tmp = RUN / "peek"
+    tmp.mkdir(parents=True, exist_ok=True)
+    if subprocess.run(["mount", "-o", "ro,nosuid,nodev,noexec", p["path"], str(tmp)], capture_output=True).returncode:
+        return False
+    try:
+        return test(tmp)
+    finally:
+        subprocess.run(["umount", str(tmp)], capture_output=True)
+
+def has_windows(p):
+    return os.geteuid() == 0 and peek(p, lambda m: (m / "Windows/System32/ntoskrnl.exe").exists())
+
+def has_backups(p):
+    return os.geteuid() == 0 and peek(p, lambda m: (m / "nOS Backups").is_dir())
+
+def fingerprint(dev):
+    t = run("lsblk", "-rnbo", "PATH,SIZE,PARTLABEL,FSTYPE", dev, check=False)
+    return hashlib.sha256((dev + run("lsblk", "-dnbo", "SIZE,SERIAL,MODEL", dev, check=False) + t).encode()).hexdigest()[:16]
+
+def prepare(dev, fpr):
+    """One partition over the whole disk, for backups. Only for a disk with nothing on it."""
+    d = next((x for x in disks() if x.get("disk") == dev and x.get("empty")), None)
+    if not d or fingerprint(dev) != fpr:
+        raise Stop("That disk is not empty any more, or it changed. Nothing was done.")
+    if not d.get("half"):
+        # Nothing on it at all: no partition table, no file system, and no data in the first and last megabytes.
+        with open(dev, "rb") as f:
+            head = f.read(1 << 20)
+            f.seek(-(1 << 20), 2)
+            tail = f.read(1 << 20)
+        if head.strip(b"\0") or tail.strip(b"\0"):
+            raise Stop("Something is written on that disk, so nOS will not touch it.")
+        subprocess.run(["sfdisk", "--label", "gpt", dev], input="type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, name=\"nOS Backups\"\n", capture_output=True, text=True, check=True, env=ENV)
+    part = ""
+    for _ in range(20):
+        run("udevadm", "settle", "--timeout=5", check=False)
+        part = next((l.split()[0] for l in run("lsblk", "-lnpo", "PATH,TYPE", dev).splitlines() if l.split()[1:] == ["part"]), "")
+        if part and P(part).exists():
+            break
+        time.sleep(0.5)
+    if not part:
+        raise Stop("The new part of the disk did not show up. Try again.")
+    # NTFS, so that Windows can open the backups too.
+    run("mkfs.ntfs", "--quick", "--label", "nOS Backups", part, timeout=900)
+    run("udevadm", "settle", "--timeout=20", check=False)
+    return run("blkid", "-s", "UUID", "-o", "value", "-p", part).strip()
+
+def mount(read_only=False, where=DISK):
+    c = conf()
+    if not c.get("uuid"):
+        raise Stop("No backup disk is chosen yet.")
+    dev = run("blkid", "-o", "device", "-t", f"UUID={c['uuid']}", check=False).split()
+    if not dev:
+        raise Stop("The backup disk is not connected.")
+    where.mkdir(parents=True, exist_ok=True)
+    if os.path.ismount(where):
+        return where
+    fs = run("blkid", "-s", "TYPE", "-o", "value", dev[0]).strip()
+    opts = ["nosuid", "nodev", "noexec", "ro" if read_only else "rw"]
+    if fs in ("ntfs", "exfat"):
+        opts += ["uid=0", "gid=0", "umask=022"]
+    r = subprocess.run(["mount", "-t", "ntfs3" if fs == "ntfs" else fs, "-o", ",".join(opts), dev[0], str(where)], capture_output=True, text=True, env=ENV)
+    if r.returncode:
+        raise Stop("The backup disk could not be opened." + (" Windows may still have it open: turn off Fast Startup in Windows, or restart Windows once." if fs == "ntfs" else ""))
+    return where
+
+def unmount(where=DISK):
+    for _ in range(3):
+        if not os.path.ismount(where) or subprocess.run(["umount", str(where)], capture_output=True).returncode == 0:
+            return
+        time.sleep(2)
+    subprocess.run(["umount", "-l", str(where)], capture_output=True)
+
+def home_of():
+    return P("nOS Backups") / socket.gethostname()
+
+def backups(base):
+    at = base / home_of()
+    return sorted(d.name for d in at.iterdir() if d.is_dir() and STAMP.match(d.name)) if at.is_dir() else []
+
+# --- backing up
+
+def people():
+    return [(p.pw_name, P(p.pw_dir)) for p in pwd.getpwall() if p.pw_uid >= 1000 and p.pw_uid < 60000 and p.pw_dir.startswith("/home/") and P(p.pw_dir).is_dir()]
+
+def thin(base, keep_one=None):
+    """Keeps every backup of the last week, one a week for two months, then one a month for a year."""
+    names = backups(base)
+    when = {n: datetime.datetime.strptime(n, "%Y-%m-%d %H%M") for n in names}
+    now, kept, seen = datetime.datetime.now(), set(names[-3:]), set()
+    for n in reversed(names):
+        age = (now - when[n]).days
+        key = ("d", n) if age < 7 else ("w", when[n].isocalendar()[:2]) if age < 60 else ("m", when[n].year, when[n].month) if age < 365 else None
+        if key and key not in seen:
+            seen.add(key)
+            kept.add(n)
+    for n in names:
+        if n not in kept and n != keep_one:
+            log(f"thinning out {n}")
+            shutil.rmtree(base / home_of() / n, ignore_errors=True)
+
+def room_for(base, need):
+    """Makes room by removing the oldest backups, never the newest one."""
+    while shutil.disk_usage(base).free < need:
+        names = backups(base)
+        if len(names) <= 1:
+            return False
+        log(f"no room: removing {names[0]}")
+        shutil.rmtree(base / home_of() / names[0], ignore_errors=True)
+    return True
+
+def back_up():
+    c = conf()
+    signal.signal(signal.SIGHUP, signal.SIG_IGN)
+    tell("running", part=-1)
+    close_views()       # NTFS can only be open once
+    base = mount()
+    try:
+        fs = run("findmnt", "-n", "-o", "FSTYPE", base).strip()
+        fs = "ntfs" if fs.startswith("ntfs") else fs          # the kernel calls it ntfs3
+        top = base / home_of()
+        top.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.datetime.now().strftime("%Y-%m-%d %H%M")
+        names = backups(base)
+        prev = top / names[-1] if names else None
+        partial = sorted(top.glob(".partial *"))
+        work = partial[-1] if partial else top / f".partial {stamp}"
+        for p in partial[:-1]:
+            shutil.rmtree(p, ignore_errors=True)
+        work.mkdir(exist_ok=True)
+        who = people()
+        total = sum(int(run("du", "-sxb", *[f"--exclude={s}" for s in SKIP], h, check=False).split()[0] or 0) for _, h in who) or 1
+        if not room_for(base, 2 * GB + (total if prev is None or fs == "exfat" else total // 10)):
+            raise Stop("The backup disk is full. Free up room on it, or pick a bigger one.")
+        done = 0
+        for name, home in who:
+            dest = work / "home" / name
+            dest.mkdir(parents=True, exist_ok=True)
+            cmd = ["rsync", "-rlt", "--delete", "--delete-excluded", "--numeric-ids", "--info=progress2", "--no-inc-recursive", "--partial-dir=.rsync-partial", "--one-file-system"]
+            if fs not in ("ntfs", "exfat"):
+                cmd += ["-pgo", "-AX"]
+            else:
+                # These disks keep no owners, so everything is made readable, to be opened from anywhere. (Putting files back makes them private again.)
+                cmd += ["--chmod=Du=rwx,go=rx,Fu=rw,go=r"]
+            # NTFS keeps times to a tenth of a microsecond, exFAT to two seconds: compare with that in mind, or nothing is shared.
+            if fs in ("ntfs", "exfat"):
+                cmd += ["--modify-window=2" if fs == "exfat" else "--modify-window=1"]
+            if prev and (prev / "home" / name).is_dir() and fs != "exfat":
+                cmd += [f"--link-dest={prev / 'home' / name}"]
+            cmd += [f"--exclude=/{s}" if "/" in s.strip("*/") else f"--exclude={s}" for s in SKIP] + [f"{home}/", f"{dest}/"]
+            mine = int(run("du", "-sxb", *[f"--exclude={s}" for s in SKIP], home, check=False).split()[0] or 0)
+            p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=ENV, errors="replace")
+            buf = ""
+            while True:
+                ch = p.stdout.read(256)
+                if not ch:
+                    break
+                buf = (buf + ch)[-400:]
+                m = re.findall(r"\s(\d+)%", buf.replace("\r", "\n"))
+                if m:
+                    tell("running", part=min(0.99, (done + mine * int(m[-1]) / 100) / total), who=name)
+            err = p.stderr.read()
+            # 24: some files vanished while copying. That is normal for a home in use.
+            if p.wait() not in (0, 23, 24):
+                log(err[-3000:])
+                raise Stop("Not everything could be copied. " + (err.strip().splitlines() or ["The details are in /var/log/nos-backup.log."])[-1][:200])
+            if p.returncode == 23:
+                log("some files could not be read:\n" + err[-3000:])
+            done += mine
+        # What this computer had, to set it up the same way again.
+        apps = run("pacman", "-Qqe", check=False)
+        (work / "about.json").write_text(json.dumps({"computer": socket.gethostname(), "at": int(time.time()), "people": [n for n, _ in who], "packages": apps.split(),
+                                                     "flatpaks": {n: run("runuser", "-u", n, "--", "flatpak", "list", "--app", "--user", "--columns=application", check=False).split() for n, _ in who}}, indent=1))
+        final = top / stamp
+        if final.exists():
+            shutil.rmtree(final)
+        os.rename(work, final)
+        thin(base, keep_one=stamp)
+        os.sync()
+        c["last"] = int(time.time())
+        c.pop("failed", None)
+        put(CONF, json.dumps(c, indent=1))
+        tell("done", at=c["last"], free=shutil.disk_usage(base).free)
+        log(f"backed up to {final}")
+    finally:
+        unmount()
+
+def view():
+    """Where the person who asked sees the backups: a folder only they can get into."""
+    uid = int(os.environ.get("PKEXEC_UID") or os.environ.get("SUDO_UID") or 0)
+    home = RUN / f"view-{uid}"
+    home.mkdir(parents=True, exist_ok=True)
+    os.chown(home, uid, -1)
+    os.chmod(home, 0o700)
+    return home / "disk"
+
+def close_views():
+    for v in RUN.glob("view-*/disk"):
+        unmount(v)
+
+def due():
+    c = conf()
+    if not c.get("uuid") or not c.get("on", True):
+        return False
+    return time.time() - c.get("last", 0) > 20 * 3600
+
+def scheduled():
+    """Called by the timer. Quiet when there is nothing to do or the disk is away; says so after a week."""
+    if not due():
+        return
+    try:
+        with Lock():
+            back_up()
+    except Stop as e:
+        c = conf()
+        log(f"scheduled: {e}")
+        tell("failed", why=str(e))
+        if time.time() - c.get("last", 0) > 7 * 86400 and time.time() - c.get("warned", 0) > 3 * 86400:
+            c["warned"] = int(time.time())
+            put(CONF, json.dumps(c, indent=1))
+            for n, _ in people():
+                uid = pwd.getpwnam(n).pw_uid
+                subprocess.run(["runuser", "-u", n, "--", "env", f"DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{uid}/bus", "notify-send", "-a", "nOS Backup", "-i", "org.nos.Backup",
+                                "No backup for a week", str(e) + " Your files have not been backed up in a week."], capture_output=True, env=ENV)
+
+def restore(stamp, person):
+    """Copies a person's files back. Files made since stay; files that changed get the backed-up version."""
+    if not STAMP.match(stamp):
+        raise Stop("That is not a backup.")
+    try:
+        u = pwd.getpwnam(person)
+    except KeyError:
+        raise Stop("There is nobody with that name on this computer.") from None
+    with Lock():
+        close_views()
+        base = mount(read_only=True)
+        try:
+            src = base / home_of() / stamp / "home" / person
+            if not src.is_dir():
+                raise Stop(f"That backup has no files of {person}.")
+            tell("restoring", part=-1)
+            fs = run("findmnt", "-n", "-o", "FSTYPE", base).strip()
+            # Files that are there keep how they were shared. Files that come back are private, as backups on these disks have no owners to go by.
+            extra = ["--chmod=go-rwx"] if fs.startswith(("ntfs", "exfat")) else ["-p"]
+            r = subprocess.run(["rsync", "-rlt", *extra, "--chown", f"{u.pw_uid}:{u.pw_gid}", f"{src}/", f"{u.pw_dir}/"], capture_output=True, text=True, env=ENV)
+            if r.returncode not in (0, 23, 24):
+                raise Stop("The files could not all be put back. " + r.stderr.strip()[-200:])
+            tell("restored", at=int(time.time()))
+        finally:
+            unmount()
+
+def main():
+    os.umask(0o022)
+    what, rest = (sys.argv[1] if len(sys.argv) > 1 else ""), sys.argv[2:]
+    try:
+        if what == "disks":
+            print(json.dumps({"disks": disks(), "conf": {k: v for k, v in conf().items() if k in ("uuid", "last", "on")}}))
+            return 0
+        if os.geteuid():
+            print("This needs the administrator.", file=sys.stderr)
+            return 1
+        LOG.touch(mode=0o600)
+        if what == "use" and len(rest) == 1 and re.fullmatch(r"[0-9A-Fa-f-]{8,40}", rest[0]):
+            if not any(d.get("uuid") == rest[0] and not d["why"] for d in disks()):
+                raise Stop("That disk can't hold backups.")
+            c = conf()
+            c.update(uuid=rest[0], on=True)
+            P("/etc/nos").mkdir(exist_ok=True)
+            put(CONF, json.dumps(c, indent=1))
+        elif what == "prepare" and len(rest) == 2 and rest[0].startswith("/dev/"):
+            u = prepare(*rest)
+            c = conf()
+            c.update(uuid=u, on=True)
+            P("/etc/nos").mkdir(exist_ok=True)
+            put(CONF, json.dumps(c, indent=1))
+        elif what == "now":
+            with Lock():
+                back_up()
+        elif what == "scheduled":
+            scheduled()
+        elif what == "off":
+            c = conf()
+            c["on"] = False
+            put(CONF, json.dumps(c, indent=1))
+        elif what == "on":
+            c = conf()
+            c["on"] = True
+            put(CONF, json.dumps(c, indent=1))
+        elif what == "open":
+            close_views()
+            base = mount(read_only=True, where=view())
+            print(json.dumps({"at": str(base / home_of()), "backups": backups(base)}))
+        elif what == "close":
+            close_views()
+        elif what == "restore" and len(rest) == 2:
+            restore(*rest)
+        else:
+            print(__doc__, file=sys.stderr)
+            return 2
+    except (Stop, subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError, ValueError, KeyError, IndexError) as e:
+        if what in ("now", "restore"):
+            tell("failed", why=str(e))
+        print(str(e), file=sys.stderr)
+        return 1
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main())

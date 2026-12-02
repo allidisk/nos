@@ -1,0 +1,7 @@
+post_install() {
+  # Only once pacman's own keyring exists (on the live disc it is made at start).
+  if [ -f /etc/pacman.d/gnupg/pubring.gpg ] || [ -f /etc/pacman.d/gnupg/pubring.kbx ]; then
+    pacman-key --populate nos >/dev/null 2>&1 || true
+  fi
+}
+post_upgrade() { post_install; }
