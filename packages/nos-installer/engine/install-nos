@@ -301,9 +301,9 @@ def leave_live():
     """What belongs to the live disc stays behind."""
     remove("/etc/sudoers.d/10-live-player", "/etc/systemd/system/getty@tty1.service.d", "/etc/systemd/journald.conf.d/volatile-storage.conf", "/etc/mkinitcpio.conf.d/archiso.conf", "/etc/motd",
            "/etc/systemd/system-generators/systemd-gpt-auto-generator", "/etc/systemd/system/systemd-loop@.service", "/etc/systemd/system/pacman-init.service", "/etc/systemd/system/etc-pacman.d-gnupg.mount",
-           "/etc/systemd/system/livecd-talk.service", "/etc/systemd/system/livecd-alsa-unmuter.service", "/usr/local/bin/livecd-sound", "/usr/local/share/livecd-sound", "/home/player", "/var/lib/nos/profiles", "/etc/pacman.d/gnupg", "/version", "/pkglist.x86_64.txt")
+           "/etc/systemd/system/livecd-talk.service", "/etc/systemd/system/livecd-alsa-unmuter.service", "/usr/local/bin/livecd-sound", "/usr/local/bin/nos-live-report", "/etc/systemd/system/nos-live-report.service", "/usr/local/share/livecd-sound", "/home/player", "/var/lib/nos/profiles", "/etc/pacman.d/gnupg", "/version", "/pkglist.x86_64.txt")
     for d in (ROOT / "etc/systemd/system").glob("*.wants"):
-        for l in ("pacman-init.service", "livecd-talk.service", "livecd-alsa-unmuter.service"):
+        for l in ("pacman-init.service", "livecd-talk.service", "livecd-alsa-unmuter.service", "nos-live-report.service"):
             remove(str((d / l).relative_to(ROOT)))
 
 def pacman_setup():

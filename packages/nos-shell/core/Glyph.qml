@@ -67,6 +67,7 @@ Image {
         power: '<path d="M12 3v8M6.5 7a8 8 0 1 0 11 0"/>',
         restart: '<path d="M20 12a8 8 0 1 1-3-6.2M20 3v5h-5"/>',
         person: '<circle cx="12" cy="8" r="4"/><path d="M4.500 20a7.500 7.500 0 0 1 15 0"/>',
+        people: '<circle cx="9" cy="8" r="3.500"/><path d="M2.500 20a6.500 6.500 0 0 1 13 0"/><path d="M15.500 4.700a3.500 3.500 0 0 1 0 6.600M18 14.200a6.500 6.500 0 0 1 3.500 5.800"/>',
         clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.500 2"/>',
         gear: '<path d="M4 7h8M18 7h2M4 17h2M12 17h8"/><circle cx="15" cy="7" r="2.600"/><circle cx="9" cy="17" r="2.600"/>',
         game: '<rect x="3" y="7" width="18" height="11" rx="5.500"/><path d="M8 10.500v4M6 12.500h4M15.500 11.200v.1M17.500 13.800v.1"/>',

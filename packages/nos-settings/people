@@ -1,0 +1,168 @@
+#!/usr/bin/env python3
+"""The people who can sign in to this computer. Settings runs this; changes go through pkexec.
+
+  people list                      everyone, as JSON (needs no rights)
+  people add NAME ADMIN            a new person; ADMIN is 1 or 0; the password comes on stdin
+  people remove USER               them and all their files
+  people admin USER 1|0            whether they may change nOS for everyone
+  people password USER             a new password, on stdin
+
+The last line of output says what happened, in words for a person.
+"""
+import grp, json, os, pwd, re, shutil, subprocess, sys, unicodedata
+
+PROFILES = "/var/lib/nos/profiles"
+ADMIN = "wheel"
+
+def say(text, ok=True):
+    print(text)
+    sys.exit(0 if ok else 1)
+
+def people():
+    admins = set(grp.getgrnam(ADMIN).gr_mem) if ADMIN in [g.gr_name for g in grp.getgrall()] else set()
+    out = []
+    for p in sorted(pwd.getpwall(), key=lambda p: p.pw_uid):
+        if not 1000 <= p.pw_uid < 60000 or p.pw_shell.endswith(("nologin", "false")):
+            continue
+        look = profile(p.pw_uid)
+        name = look.get("name") or p.pw_gecos.split(",")[0] or p.pw_name
+        pick = lambda k, n: int(look[k]) if look.get(k, "").isdigit() and int(look[k]) < n else 0
+        out.append({"user": p.pw_name, "uid": p.pw_uid, "name": name[:24], "admin": p.pw_name in admins,
+                    "shape": pick("shape", 4), "color": pick("color", 6), "face": pick("face", 4)})
+    return out
+
+def profile(uid):
+    """What someone chose to look like. Anyone can write that folder, so only their own plain file counts."""
+    try:
+        fd = os.open(f"{PROFILES}/{uid}.conf", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        return {}
+    with os.fdopen(fd) as f:
+        st = os.fstat(f.fileno())
+        if st.st_uid != uid or not (st.st_mode & 0o170000 == 0o100000) or st.st_size > 4096:
+            return {}
+        return dict(l.split("=", 1) for l in f.read().splitlines() if "=" in l)
+
+def who():
+    """The person asking, from pkexec."""
+    try:
+        return pwd.getpwuid(int(os.environ["PKEXEC_UID"]))
+    except (KeyError, ValueError):
+        say("Settings has to ask for this.", False)
+
+def find(user):
+    try:
+        p = pwd.getpwnam(user)
+    except KeyError:
+        say("There is nobody by that name here.", False)
+    if not any(x["user"] == user for x in people()):
+        say("That account isn't a person.", False)
+    return p
+
+def admins():
+    return [x["user"] for x in people() if x["admin"]]
+
+def password():
+    pw = sys.stdin.readline().rstrip("\n")
+    if not pw:
+        say("Type a password first.", False)
+    return pw
+
+def username(name):
+    """A sign-in name made from the real one: "Zoë Smith" becomes "zoesmith"."""
+    base = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
+    base = re.sub(r"[^a-z0-9]", "", base).lstrip("0123456789")[:20] or "player"
+    taken = {p.pw_name for p in pwd.getpwall()} | {g.gr_name for g in grp.getgrall()}
+    user, n = base, 2
+    while user in taken:
+        user, n = f"{base[:18]}{n}", n + 1
+    return user
+
+def add(name, admin):
+    name = "".join(c for c in name.strip() if c.isprintable())[:24]
+    if not name:
+        say("Type their name first.", False)
+    if any(x["name"].lower() == name.lower() for x in people()):
+        say(f"There is already someone called {name}.", False)
+    pw = password()
+    me = who()
+    user = username(name)
+    groups = ["-G", ADMIN] if admin else []
+    subprocess.run(["useradd", "-m", "-U", *groups, "-s", "/usr/bin/bash", "-c", name, user], check=True)
+    subprocess.run(["chpasswd"], input=f"{user}:{pw}\n", text=True, check=True)
+    p = pwd.getpwnam(user)
+    # A face of their own until they pick one, and their name ready for the welcome.
+    color = len(people()) % 6
+    cfg = os.path.join(p.pw_dir, ".config")
+    os.makedirs(f"{cfg}/nos", exist_ok=True)
+    with open(f"{cfg}/nos/settings.conf", "w") as f:
+        f.write(f"[General]\nname={name}\nwelcomed=false\n\n[avatar]\nshape=0\ncolor={color}\nface=0\n")
+    # Same keyboard as the person who added them.
+    mine = os.path.join(me.pw_dir, ".config/kxkbrc")
+    if os.path.isfile(mine) and not os.path.islink(mine):
+        shutil.copyfile(mine, f"{cfg}/kxkbrc")
+    for root, dirs, files in os.walk(cfg):
+        for x in [root, *(os.path.join(root, d) for d in dirs), *(os.path.join(root, f) for f in files)]:
+            os.lchown(x, p.pw_uid, p.pw_gid)
+    if os.path.isdir(PROFILES):
+        f = f"{PROFILES}/{p.pw_uid}.conf"
+        with open(f, "w") as out:
+            out.write(f"name={name}\nshape=0\ncolor={color}\nface=0\nduo=0\ndark=false\n")
+        os.chown(f, p.pw_uid, p.pw_gid)
+        os.chmod(f, 0o644)
+    say(f"{name} can sign in now.")
+
+def remove(user):
+    p = find(user)
+    if p.pw_uid == who().pw_uid:
+        say("You can't remove yourself.", False)
+    name = next(x["name"] for x in people() if x["user"] == user)
+    if admins() == [user]:
+        say(f"{name} is the only one who can change nOS. Let someone else do that first.", False)
+    if subprocess.run(["loginctl", "show-user", "-p", "Sessions", "--value", user], capture_output=True, text=True).stdout.strip():
+        say(f"{name} is still signed in. They need to sign out first.", False)
+    subprocess.run(["userdel", "-r", user], capture_output=True)
+    if user in {q.pw_name for q in pwd.getpwall()}:
+        say("That didn't work.", False)
+    try:
+        os.unlink(f"{PROFILES}/{p.pw_uid}.conf")
+    except FileNotFoundError:
+        pass
+    say(f"{name} was removed.")
+
+def admin(user, on):
+    p = find(user)
+    name = next(x["name"] for x in people() if x["user"] == user)
+    if not on and p.pw_uid == who().pw_uid:
+        say("You can't take that away from yourself.", False)
+    if not on and admins() == [user]:
+        say(f"{name} is the only one who can change nOS.", False)
+    subprocess.run(["gpasswd", "-a" if on else "-d", user, ADMIN], capture_output=True, check=True)
+    say(f"{name} can change nOS for everyone now." if on else f"{name} can only change their own things now.")
+
+def new_password(user):
+    p = find(user)
+    if p.pw_uid == who().pw_uid:
+        say("Change your own in the You page.", False)
+    pw = password()
+    subprocess.run(["chpasswd"], input=f"{user}:{pw}\n", text=True, check=True)
+    say("Their password is changed.")
+
+def main():
+    a = sys.argv[1:]
+    if a[:1] == ["list"]:
+        print(json.dumps(people()))
+        return
+    if os.geteuid() != 0:
+        say("This needs an admin's password.", False)
+    try:
+        if a[:1] == ["add"] and len(a) == 3: add(a[1], a[2] == "1")
+        elif a[:1] == ["remove"] and len(a) == 2: remove(a[1])
+        elif a[:1] == ["admin"] and len(a) == 3: admin(a[1], a[2] == "1")
+        elif a[:1] == ["password"] and len(a) == 2: new_password(a[1])
+        else: say(__doc__, False)
+    except subprocess.CalledProcessError:
+        say("That didn't work.", False)
+
+if __name__ == "__main__":
+    main()

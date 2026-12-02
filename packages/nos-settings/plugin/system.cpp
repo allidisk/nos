@@ -312,6 +312,65 @@ private:
     int m_asked = 0;
 };
 
+// ---------- Everyone who can sign in. /usr/lib/nos/people does the work; changes go through pkexec.
+class People : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QVariantList list READ list NOTIFY listChanged)
+    Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
+    Q_PROPERTY(QString me READ me CONSTANT)
+public:
+    People() { reload(); }
+    QVariantList list() const { return m_list; }
+    bool busy() const { return m_p; }
+    QString me() const { return QString::fromLocal8Bit(qgetenv("USER")); }
+    Q_INVOKABLE void reload() {
+        QProcess p;
+        p.start(QString::fromLatin1(HELPER), {QStringLiteral("list")});
+        p.waitForFinished(5000);
+        m_list = QJsonDocument::fromJson(p.readAllStandardOutput()).array().toVariantList();
+        Q_EMIT listChanged();
+    }
+    Q_INVOKABLE void add(const QString &name, const QString &password, bool admin) { run({QStringLiteral("add"), name, admin ? QStringLiteral("1") : QStringLiteral("0")}, password); }
+    Q_INVOKABLE void remove(const QString &user) { run({QStringLiteral("remove"), user}); }
+    Q_INVOKABLE void setAdmin(const QString &user, bool on) { run({QStringLiteral("admin"), user, on ? QStringLiteral("1") : QStringLiteral("0")}); }
+    Q_INVOKABLE void setPassword(const QString &user, const QString &password) { run({QStringLiteral("password"), user}, password); }
+Q_SIGNALS:
+    void listChanged();
+    void busyChanged();
+    void done(bool ok, const QString &text);
+private:
+    static constexpr const char *HELPER = "/usr/lib/nos/people";
+    void run(QStringList args, const QString &secret = {}) {
+        if (m_p) return;
+        if (secret.contains('\n')) { Q_EMIT done(false, QStringLiteral("Passwords can't have line breaks.")); return; }
+        m_p = new QProcess(this);
+        connect(m_p, &QProcess::finished, this, [this](int code, QProcess::ExitStatus st) {
+            const QStringList lines = QString::fromUtf8(m_p->readAllStandardOutput()).trimmed().split('\n');
+            const bool ok = st == QProcess::NormalExit && code == 0;
+            // 126 and 127: pkexec was turned away (wrong password or cancelled).
+            QString text = code == 126 || code == 127 ? QString() : lines.last();
+            if (!ok && text.isEmpty() && code != 126) text = QStringLiteral("That didn't work.");
+            m_p->deleteLater();
+            m_p = nullptr;
+            Q_EMIT busyChanged();
+            reload();
+            Q_EMIT done(ok, text);
+        });
+        connect(m_p, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
+            if (e != QProcess::FailedToStart || !m_p) return;
+            m_p->deleteLater(); m_p = nullptr; Q_EMIT busyChanged(); Q_EMIT done(false, QStringLiteral("That didn't work."));
+        });
+        args.prepend(QString::fromLatin1(HELPER));
+        m_p->start(QStringLiteral("pkexec"), args);
+        // The password goes through the pipe, never on a command line.
+        if (!secret.isEmpty()) m_p->write(secret.toUtf8() + '\n');
+        m_p->closeWriteChannel();
+        Q_EMIT busyChanged();
+    }
+    QVariantList m_list;
+    QProcess *m_p = nullptr;
+};
+
 // ---------- About this computer
 class About : public QObject {
     Q_OBJECT
@@ -352,6 +411,7 @@ public:
         one<Input>(uri, "Input");
         one<Lock>(uri, "Lock");
         one<Password>(uri, "Password");
+        one<People>(uri, "People");
         one<About>(uri, "About");
     }
 };

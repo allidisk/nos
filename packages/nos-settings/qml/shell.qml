@@ -19,6 +19,7 @@ ShellRoot {
         { id: "network", name: "Network", glyph: "wifi", color: "#6fd3c5", file: "PageNetwork.qml" },
         { id: "input", name: "Keyboard and mouse", glyph: "rename", color: "#ffbf9b", file: "PageInput.qml" },
         { id: "time", name: "Time", glyph: "clock", color: "#b9e28a", file: "PageTime.qml" },
+        { id: "everyone", name: "Everyone", glyph: "people", color: "#9fe0c9", file: "PageEveryone.qml" },
         { id: "lock", name: "Locking", glyph: "lock", color: "#c9ced8", file: "PageLock.qml" },
         { id: "about", name: "About", glyph: "info", color: "#a9c8ff", file: "PageAbout.qml" }]
 

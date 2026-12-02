@@ -15,4 +15,5 @@ file_permissions=(
   ["/etc/sudoers.d"]="0:0:750"
   ["/etc/sudoers.d/10-live-player"]="0:0:440"
   ["/usr/local/bin/livecd-sound"]="0:0:755"
+  ["/usr/local/bin/nos-live-report"]="0:0:755"
 )

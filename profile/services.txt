@@ -7,3 +7,4 @@ multi-user.target pacman-init.service
 multi-user.target livecd-talk.service
 sound.target livecd-alsa-unmuter.service
 graphical.target greetd.service
+multi-user.target nos-live-report.service

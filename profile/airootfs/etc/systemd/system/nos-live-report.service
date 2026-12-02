@@ -1,0 +1,13 @@
+[Unit]
+Description=Save this start's logs to a "nOS logs" folder, if a drive has one
+DefaultDependencies=no
+After=local-fs.target systemd-udevd.service
+Before=shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+ExecStart=/usr/local/bin/nos-live-report
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target
