@@ -2,6 +2,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Quickshell.Wayland
 import Nos.Core
 import Nos.Windows
 
@@ -23,6 +24,20 @@ ShellRoot {
     Ask {}
     Welcome {}
     Auth {}
+
+    // For Activity: which app is in front, a minute at a time, while someone is there.
+    // A playing video keeps the screen awake, so watching counts too.
+    IdleMonitor { id: idle; enabled: Settings.tracking; timeout: 180; respectInhibitors: true }
+    Timer {
+        interval: 60000
+        repeat: true
+        running: Settings.tracking
+        onTriggered: {
+            if (idle.isIdle) return;
+            const w = Apps.windows.find(w => w.active && !w.minimized);
+            if (w) Settings.spent(Apps.keyOf(w), 60);
+        }
+    }
     Osd { id: osd }
 
     // GTK, Firefox and Flatpak apps read this; ours read Settings directly.

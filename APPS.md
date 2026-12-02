@@ -21,11 +21,11 @@ Names marked **open** need a decision before the app is built.
 | nOS Reader | PDF | done | packages/nos-reader. Poppler, one process per document, links only to the web and only after asking |
 | nOS Calculator | Calculator, converter, number bases | done | packages/nos-calculator. MPFR, 256 bits. Opens with the calculator key |
 | Firefox | Web browser | 5a | Arch's own package, not maintained by us; see below |
-| Sketchpad | Simple paint | 5b | Replaces "Doodle" in the old plan |
-| Notebook | Notes, with more tools than Pictonotes | 5b | |
-| Pictonotes | Quick notes you can type and sketch in | 5b | On this computer only, no messaging |
-| nOS Calendar | Calendar | 5b | Local first, online accounts later |
-| Activity | What you have been up to | 5b | From the mockup. Stays on this computer |
+| Sketchpad | Simple paint | done | packages/nos-sketchpad. Pen, marker, eraser, fill, line, box, circle; undo patches; drawing kept if the app closes. Saves PNG or JPEG in Pictures/Sketchpad. Replaces "Doodle" in the old plan |
+| Notebook | Notes, with more tools than Pictonotes | done | packages/nos-notebook. Plain Markdown files in Documents/Notebook, named from the first line. Headings, bold, slanted, crossed out, lists, checklists, search |
+| Pictonotes | Quick notes you can type and sketch in | done | packages/nos-pictonotes. On this computer only, no messaging. A wall of plain paper notes; save one as a picture |
+| nOS Calendar | Calendar | done | packages/nos-calendar. One iCalendar file on this computer; brings in and saves .ics files. Repeats daily to yearly, all-day and several-day events. No reminders yet; online accounts later |
+| Activity | What you have been up to | done | packages/nos-activity. The desktop counts each minute an app is in front while someone is there (not idle), in ~/.local/share/nos/activity.json. Week view from the mockup, app by app and hour by hour. Can be turned off or forgotten |
 | Uling Plaza | Make and dress Ulings: full-body characters | 7 | Separate from the shape faces. See below |
 | Game Manager | PC games, emulator launcher | 7 | Launches what the user installs; see below |
 | Windows programs | Open .exe and .msi files with a double-click | 7 | Wine for apps, each in its own folder (prefix) so one cannot break another. Games go through Proton (Steam's, or umu-launcher for games from elsewhere) in the Game Manager. Needs 32-bit libraries (multilib) |

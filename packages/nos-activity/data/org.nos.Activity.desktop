@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Activity
+GenericName=Screen time
+Comment=What you have been up to, kept on this computer
+Exec=nos-activity
+Icon=org.nos.Activity
+Categories=Utility;
+Keywords=activity;screen time;time;usage;hours;week;
+StartupWMClass=org.nos.Activity

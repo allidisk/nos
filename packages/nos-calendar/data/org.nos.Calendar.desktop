@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=nOS Calendar
+GenericName=Calendar
+Comment=What's coming up, kept on this computer
+Exec=nos-calendar %f
+Icon=org.nos.Calendar
+Categories=Office;Calendar;
+MimeType=text/calendar;
+Keywords=calendar;date;event;birthday;appointment;schedule;month;
+StartupWMClass=org.nos.Calendar

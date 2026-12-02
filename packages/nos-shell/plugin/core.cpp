@@ -8,6 +8,11 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFileSystemWatcher>
+#include <QDateTime>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSaveFile>
 #include <QQmlEngine>
 #include <QQmlExtensionPlugin>
 #include <QImageReader>
@@ -29,6 +34,7 @@ class Settings : public QObject {
     Q_PROPERTY(int avatarShape READ avatarShape WRITE setAvatarShape NOTIFY changed)
     Q_PROPERTY(int avatarColor READ avatarColor WRITE setAvatarColor NOTIFY changed)
     Q_PROPERTY(int avatarFace READ avatarFace WRITE setAvatarFace NOTIFY changed)
+    Q_PROPERTY(bool tracking READ tracking WRITE setTracking NOTIFY changed)
 public:
     explicit Settings(QObject *parent = nullptr) : QObject(parent) {
         const QString dir = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/nos";
@@ -64,6 +70,40 @@ public:
                 }
         return {};
     }
+    // A stretch of time with an app in front, for Activity. Kept in ~/.local/share/nos and never sent anywhere.
+    Q_INVOKABLE void spent(const QString &app, int seconds) {
+        if (!tracking() || app.isEmpty() || seconds <= 0) return;
+        const QString dir = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + "/nos";
+        QDir().mkpath(dir);
+        const QString file = dir + "/activity.json";
+        QJsonObject root;
+        QFile in(file);
+        if (in.open(QIODevice::ReadOnly) && in.size() < 8 * 1024 * 1024) root = QJsonDocument::fromJson(in.readAll()).object();
+        in.close();
+        const QDateTime now = QDateTime::currentDateTime();
+        const QString key = now.date().toString(Qt::ISODate);
+        QJsonObject days = root.value("days").toObject();
+        QJsonObject day = days.value(key).toObject();
+        QJsonObject apps = day.value("apps").toObject();
+        apps[app] = apps.value(app).toInt() + seconds;
+        QJsonArray hours = day.value("hours").toArray();
+        while (hours.size() < 24) hours.append(0);
+        const int h = now.time().hour();
+        hours[h] = hours[h].toInt() + seconds;
+        day["apps"] = apps;
+        day["hours"] = hours;
+        days[key] = day;
+        // A little over a year is plenty.
+        const QString oldest = now.date().addDays(-400).toString(Qt::ISODate);
+        for (auto it = days.begin(); it != days.end();) {
+            if (it.key() < oldest) it = days.erase(it); else ++it;
+        }
+        root["days"] = days;
+        QSaveFile out(file);
+        if (out.open(QIODevice::WriteOnly)) { out.write(QJsonDocument(root).toJson(QJsonDocument::Compact)); out.commit(); }
+    }
+    bool tracking() const { return m_store->value("activity/track", true).toBool(); }
+    void setTracking(bool v) { put("activity/track", v); }
     int duo() const { return m_store->value("duo", 0).toInt(); }
     bool dark() const { return m_store->value("dark", false).toBool(); }
     bool sound() const { return m_store->value("sound", true).toBool(); }

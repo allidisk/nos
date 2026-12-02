@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Notebook
+GenericName=Notes
+Comment=Notes with headings, lists and checklists
+Exec=nos-notebook
+Icon=org.nos.Notebook
+Categories=Office;Utility;
+Keywords=note;notes;todo;checklist;list;journal;
+StartupWMClass=org.nos.Notebook

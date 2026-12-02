@@ -1,5 +1,5 @@
 pkgname=nos-shell
-pkgver=0.17.1
+pkgver=0.18.0
 pkgrel=1
 pkgdesc='nOS desktop shell'
 arch=(x86_64)

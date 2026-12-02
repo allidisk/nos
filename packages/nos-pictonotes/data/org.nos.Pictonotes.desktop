@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Pictonotes
+GenericName=Quick notes
+Comment=Jot it down, or draw it
+Exec=nos-pictonotes
+Icon=org.nos.Pictonotes
+Categories=Utility;
+Keywords=note;notes;memo;sticky;draw;doodle;
+StartupWMClass=org.nos.Pictonotes

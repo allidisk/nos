@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Sketchpad
+GenericName=Paint
+Comment=Draw, scribble and color in
+Exec=nos-sketchpad %f
+Icon=org.nos.Sketchpad
+Categories=Graphics;2DGraphics;RasterGraphics;
+Keywords=draw;paint;sketch;doodle;picture;
+StartupWMClass=org.nos.Sketchpad
