@@ -9,6 +9,7 @@ Singleton {
     property bool quickOpen: false
     property var screen: Quickshell.screens[0] ?? null
     property var question: null   // { title, text, yes, action }
+    property bool overGame: false  // Home opened over a game, by holding a controller's Home button
 
     function toggleHome(where) {
         if (where) screen = where;

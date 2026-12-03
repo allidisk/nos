@@ -13,3 +13,7 @@ fadeEnabled=false
 [Windows]
 Placement=Centered
 BorderlessMaximizedWindows=false
+
+[Wayland]
+# The on-screen keyboard (plasma-keyboard, from nos-controllers). It shows by itself only after touch; a controller calls it up with a button.
+InputMethod[$e]=/usr/share/applications/org.kde.plasma.keyboard.desktop

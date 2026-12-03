@@ -74,7 +74,16 @@ Checked against Arch's kernel 7.3.6. "Yes" means the driver is there; none of it
 | DualShock 4, DualSense | Driver yes (hid-playstation, hid-sony), with rumble, lights and battery. Should pair like any other; not tried |
 | DualShock 3 | Pairs by cable once, and BlueZ then asks for that to be allowed. Controller Setup cannot answer that yet. To do in 7 |
 
+**Moving around nOS with a controller** (nos-padnav, in nos-controllers): while an nOS window or menu is in front, the d-pad and
+left stick are arrow keys, A opens, B goes back, the shoulders step through buttons, and X or Y calls up the on-screen keyboard
+(plasma-keyboard, through KWin). A and B follow the labels: on the right and bottom on Nintendo's controllers, the other way on the rest.
+Games, Steam and Controller Setup get the controller untouched. Home: a tap opens nOS Home, except while a game or Steam is in front
+(Steam uses that tap); holding it for a second opens Home anywhere, over a full-screen game too. The first time Steam opens, a tip says
+how to turn off "Guide button focuses Steam". Tried in the VM with a pretend controller.
+
 Still to do for controllers in milestone 7:
+
+- Our own on-screen keyboard, in nOS's look, that a controller can type on (plasma-keyboard takes only touch and mouse). Its own step.
 
 - Xbox Wireless Adapter: package xone (its driver and firmware) so the dongle works.
 - DualShock 3: answer BlueZ's request when one is plugged in, so cable pairing works.

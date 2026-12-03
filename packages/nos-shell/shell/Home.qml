@@ -7,7 +7,7 @@ PanelWindow {
     id: home
     screen: Ui.screen
     visible: Ui.homeOpen
-    WlrLayershell.layer: WlrLayer.Top
+    WlrLayershell.layer: Ui.overGame ? WlrLayer.Overlay : WlrLayer.Top   // above a full-screen game too
     WlrLayershell.namespace: "nos-home"
     WlrLayershell.keyboardFocus: Ui.homeOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
     anchors { top: true; bottom: true; left: true; right: true }
@@ -21,7 +21,7 @@ PanelWindow {
     }
     property string hint: ""
 
-    onVisibleChanged: if (visible) { query = ""; box.text = ""; hint = ""; intro.restart(); Qt.callLater(focusFirst); }
+    onVisibleChanged: if (visible) { query = ""; box.text = ""; hint = ""; intro.restart(); Qt.callLater(focusFirst); } else Ui.overGame = false
     onShownChanged: if (visible && query !== "") Qt.callLater(() => { mosaic.contentX = 0; })
 
     function focusFirst() { const t = tiles.itemAt(0); if (t) t.forceActiveFocus(); else box.forceActiveFocus(); }
@@ -142,6 +142,7 @@ PanelWindow {
                     model: home.shown
                     Press {
                         id: tile
+                        arrows: false   // Home moves by where the tiles are
                         required property string modelData
                         required property int index
                         readonly property var spot: layout.spots[index] ?? { col: 0, row: 0, w: 1 }

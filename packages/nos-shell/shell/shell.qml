@@ -7,6 +7,7 @@ import Nos.Core
 import Nos.Windows
 
 ShellRoot {
+    id: root
     settings.watchFiles: false   // an update replaces these files while we run
     Variants {
         model: Quickshell.screens
@@ -22,8 +23,8 @@ ShellRoot {
     Toasts {}
     Ring {}
     Ask {}
-    Welcome {}
-    Auth {}
+    Welcome { id: welcome }
+    Auth { id: auth }
 
     // For Activity: which app is in front, a minute at a time, while someone is there.
     // A playing video keeps the screen awake, so watching counts too.
@@ -69,13 +70,39 @@ ShellRoot {
         function onVolumeDown() { Audio.setVolume(Audio.volume - 0.05); Sfx.play("tick"); osd.flash(); }
         function onVolumeMute() { Audio.toggleMute(); osd.flash(); }
     }
+    // Controllers (nos-padnav): their buttons act as keys only while something of ours is in front.
+    // Controller Setup is left out, so testing a button there does not also press it.
+    readonly property var front: Windows.list.find(w => w.active && !w.minimized) ?? null
+    readonly property bool padNav: menuOpen || front === null
+        || (front.appId.startsWith("org.nos.") && front.appId !== "org.nos.Controllers") || front.appId === "firefox"
+    readonly property bool gameInFront: !padNav && front !== null && (/^steam/i.test(front.appId) || front.appId === "gamescope" || front.fullscreen)
+    // The window too, so the first push in a new one can pick its first button. Empty while a menu of ours is open.
+    readonly property bool menuOpen: Ui.homeOpen || Ui.quickOpen || Ui.question !== null || auth.visible || welcome.visible
+    readonly property string frontNote: JSON.stringify({ nav: padNav, win: menuOpen || front === null ? "" : front.uuid })
+    onFrontNoteChanged: frontFile.setText(frontNote)
+    FileView { id: frontFile; path: Quickshell.env("XDG_RUNTIME_DIR") + "/nos-front.json"; blockWrites: true; Component.onCompleted: setText(root.frontNote) }
+    // Steam's controller settings bring Steam forward when Home is tapped, on top of nOS Home. Say once how to turn that off.
+    readonly property bool steamOpen: Windows.list.some(w => /^steam$/i.test(w.appId))
+    onSteamOpenChanged: if (steamOpen) Quickshell.execDetached(["sh", "-c", 'f="${XDG_CONFIG_HOME:-$HOME/.config}/nos/steam-tip"; [ -e "$f" ] && exit; mkdir -p "${f%/*}"; touch "$f"; '
+        + 'gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications --method org.freedesktop.Notifications.Notify '
+        + '"nOS" 0 "" "Steam and the Home button" "$1" "[]" "{}" 0 >/dev/null', "tip",
+        "On a controller, tapping Home opens nOS Home, and holding it for a second opens it over a game. Steam brings itself forward too when Home is tapped: "
+        + "to stop that, open Steam's Settings, then Controller, and turn off “Guide button focuses Steam”. If buttons do two things at once on the desktop, "
+        + "turn off Steam's desktop layout there as well."])
+
     IpcHandler {
         target: "shell"
+        // A controller's Home button. A tap is Steam's while a game or Steam is in front; holding it opens Home anywhere.
+        function pad(what: string): void {
+            if (Ui.homeOpen) Ui.toggleHome();
+            else if (what === "hold") { Ui.overGame = root.gameInFront; Ui.toggleHome(); }
+            else if (!root.gameInFront) Ui.toggleHome();
+        }
         function home(): void { Ui.toggleHome(); }
         function quick(): void { Ui.toggleQuick(); }
         function status(): string {
             return "windows=" + Windows.available + " list=" + Windows.list.map(w => w.appId + (w.active ? "*" : "") + (w.minimized ? "_" : "")).join(",")
-                + " home=" + Ui.homeOpen + " quick=" + Ui.quickOpen + " apps=" + Apps.all.length + " toasts=" + Notifs.popups.length + " ring=" + (Chime.state.rings?.length ?? -1) + " media=" + (Media.any ? Media.player.identity + ":" + Media.player.trackTitle + ":" + Media.player.isPlaying : "");
+                + " nav=" + root.padNav + " game=" + root.gameInFront + " home=" + Ui.homeOpen + " over=" + Ui.overGame + " quick=" + Ui.quickOpen + " apps=" + Apps.all.length + " toasts=" + Notifs.popups.length + " ring=" + (Chime.state.rings?.length ?? -1) + " media=" + (Media.any ? Media.player.identity + ":" + Media.player.trackTitle + ":" + Media.player.isPlaying : "");
         }
     }
 }

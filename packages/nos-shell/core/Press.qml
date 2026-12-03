@@ -19,6 +19,29 @@ Item {
     Keys.onReturnPressed: press.clicked(Qt.LeftButton)
     Keys.onEnterPressed: press.clicked(Qt.LeftButton)
     Keys.onSpacePressed: press.clicked(Qt.LeftButton)
+    // Arrow keys (and a controller's d-pad) move to the next or previous one, unless arrows is turned off.
+    property bool arrows: true
+    Keys.onUpPressed: e => step(e, false)
+    Keys.onLeftPressed: e => step(e, false)
+    Keys.onDownPressed: e => step(e, true)
+    Keys.onRightPressed: e => step(e, true)
+    function step(e, forward) {
+        const next = arrows ? nextItemInFocusChain(forward) : null;
+        if (next && next !== press) next.forceActiveFocus(forward ? Qt.TabFocusReason : Qt.BacktabFocusReason);
+        else e.accepted = false;
+    }
+    // Moved to by keys or a controller: scroll it into view.
+    onActiveFocusChanged: if (activeFocus) Qt.callLater(reveal)
+    function reveal() {
+        for (let p = parent; p; p = p.parent) {
+            if (p.contentY === undefined || p.contentHeight === undefined || !p.contentItem) continue;
+            const top = press.mapToItem(p.contentItem, 0, 0).y, gap = 24;
+            if (top - gap < p.contentY) p.contentY = Math.max(0, top - gap);
+            else if (top + press.height + gap > p.contentY + p.height)
+                p.contentY = Math.min(Math.max(0, p.contentHeight - p.height), top + press.height + gap - p.height);
+            return;
+        }
+    }
 
     // Under the content on purpose: a button inside a clickable row must get its own clicks.
     MouseArea {
