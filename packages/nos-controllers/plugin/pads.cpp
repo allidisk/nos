@@ -318,6 +318,7 @@ private:
             close();
             return;
         }
+        m_crossed = crossed(m_node);
         for (int c = BTN_MISC; c <= KEY_MAX; ++c) {
             if (!libevdev_has_event_code(m_dev, EV_KEY, c)) continue;
             const QString p = part(c);
@@ -369,8 +370,23 @@ private:
         if (rc == -ENODEV) { m_problem = QStringLiteral("It disconnected."); close(); Q_EMIT nodeChanged(); }
         if (any) Q_EMIT moved();
     }
+    // The wired Xbox driver (xpad, also used by many Xbox-style pads) sends X as BTN_NORTH and Y as BTN_WEST: by their letters,
+    // not where they are. On those controllers X is on the left and Y on top, so the two are swapped back here.
+    // Xbox controllers over Bluetooth use another driver and have not been tried yet.
+    static bool crossed(const QString &node) {
+        const QString name = node.section(QLatin1Char('/'), -1);
+        for (const char *up : {"/device/device/driver", "/device/device/device/driver"})
+            if (QFileInfo(QStringLiteral("/sys/class/input/") + name + QLatin1String(up)).symLinkTarget().endsWith(QLatin1String("/xpad"))) return true;
+        return false;
+    }
+    int where(int code) const {
+        if (m_crossed && code == BTN_NORTH) return BTN_WEST;
+        if (m_crossed && code == BTN_WEST) return BTN_NORTH;
+        return code;
+    }
     bool take(int type, int code, int value) {
         if (type == EV_KEY) {
+            code = where(code);
             const QString p = part(code);
             if (!p.isEmpty()) m_state[p] = value != 0;
             else if (m_extra.contains(code)) m_extra[code] = value != 0;
@@ -399,6 +415,7 @@ private:
 
     QString m_node, m_problem, m_last;
     int m_fd = -1, m_effect = -1;
+    bool m_crossed = false;
     libevdev *m_dev = nullptr;
     QSocketNotifier *m_note = nullptr;
     QVariantMap m_state, m_has;
