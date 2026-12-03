@@ -11,13 +11,19 @@ ShellRoot {
     id: root
     readonly property bool ready: Windows.available   // load the window list now, so a later call can bring us forward
     property string page: Quickshell.env("NOS_SETTINGS_PAGE") || "you"
-    readonly property var pages: [
+    // Lights only shows up on computers that have RGB lights (see /usr/lib/nos/lighting).
+    property var lights: ({})
+    FileView { path: "/run/nos/lighting.json"; watchChanges: true; onFileChanged: reload(); onLoaded: { try { root.lights = JSON.parse(text()); } catch (e) { root.lights = {}; } } }
+    readonly property bool hasLights: (lights.devices ?? []).length > 0 || (lights.choice ?? "nos") !== "nos"
+    readonly property var pages: allPages.filter(p => p.id !== "lights" || hasLights)
+    readonly property var allPages: [
         { id: "you", name: "You", glyph: "person", color: "#ffd25e", file: "PageYou.qml" },
         { id: "look", name: "Look", glyph: "moon", color: "#cbb8ff", file: "PageLook.qml" },
         { id: "screen", name: "Screen", glyph: "desktop", color: "#a9c8ff", file: "PageScreen.qml" },
         { id: "sound", name: "Sound", glyph: "sound", color: "#ffa9bd", file: "PageSound.qml" },
         { id: "network", name: "Network", glyph: "wifi", color: "#6fd3c5", file: "PageNetwork.qml" },
         { id: "bluetooth", name: "Bluetooth", glyph: "nearby", color: "#9fc4ff", file: "PageBluetooth.qml" },
+        { id: "lights", name: "Lights", glyph: "light", color: "#8fe3d8", file: "PageLights.qml" },
         { id: "input", name: "Keyboard and mouse", glyph: "rename", color: "#ffbf9b", file: "PageInput.qml" },
         { id: "time", name: "Time", glyph: "clock", color: "#b9e28a", file: "PageTime.qml" },
         { id: "everyone", name: "Everyone", glyph: "people", color: "#9fe0c9", file: "PageEveryone.qml" },

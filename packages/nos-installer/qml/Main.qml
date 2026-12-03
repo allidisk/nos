@@ -18,6 +18,7 @@ Window {
     property string zone: ""
     property string keyboard: Helper.keyboard()
     property string locale: "en_US"
+    property bool lights: true
     property string why: ""
     readonly property var found: Helper.found
     readonly property bool windowsStays: (found.disks ?? []).some(d => d.windows && (mode !== "replace" || d.path !== disk?.path))
@@ -263,6 +264,17 @@ Window {
                     Item { width: 1; height: 2 }
                     Label { text: "Keyboard"; font.weight: Font.Black }
                     Choice { options: [["us", "US"], ["gb", "UK"], ["ca", "Canadian"], ["fr", "French"], ["de", "German"], ["es", "Spanish"], ["latam", "Latin American"], ["it", "Italian"], ["pt", "Portuguese"], ["br", "Brazilian"], ["se", "Swedish"], ["no", "Norwegian"], ["dk", "Danish"], ["pl", "Polish"], ["jp", "Japanese"]]; value: win.keyboard; onPicked: v => win.keyboard = v }
+                    Item { width: 1; height: 2; visible: lightsRow.visible }
+                    Label { visible: lightsRow.visible; text: "Lights"; font.weight: Font.Black }
+                    SwitchRow {
+                        id: lightsRow
+                        readonly property var found: win.found.lights ?? []
+                        visible: found.length > 0
+                        text: "RGB lights in nOS colours"
+                        hint: "Found: " + found.join(", ") + ". Can be changed later in Settings."
+                        on: win.lights
+                        onToggled: v => win.lights = v
+                    }
                 }
             }
         }
@@ -414,7 +426,7 @@ Window {
                     full = 0;
                     Sound.play("open");
                     win.page = "work";
-                    Helper.install({ disk: win.disk.path, fingerprint: win.disk.fingerprint, mode: win.mode, start: win.hole ? win.hole.start : null, user: user.text, fullname: name.text.trim(), password: pw.text, host: host.text, zone: win.zone, locale: win.locale, keyboard: win.keyboard,
+                    Helper.install({ disk: win.disk.path, fingerprint: win.disk.fingerprint, mode: win.mode, start: win.hole ? win.hole.start : null, user: user.text, fullname: name.text.trim(), password: pw.text, host: host.text, zone: win.zone, locale: win.locale, keyboard: win.keyboard, lighting: win.lights ? "nos" : "leave",
                         look: { duo: Settings.duo, dark: Settings.dark, sound: Settings.sound, motion: Settings.motion, shape: Settings.avatarShape, color: Settings.avatarColor, face: Settings.avatarFace } });
                     pw.text = pw2.text = "";
                 }

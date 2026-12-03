@@ -1,0 +1,4 @@
+#!/bin/sh
+# Many lights forget their colours while the computer sleeps.
+[ "$1" = post ] && systemctl start --no-block nos-lighting.service
+exit 0

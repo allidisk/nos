@@ -1,0 +1,12 @@
+[Unit]
+Description=RGB lights in nOS colours
+After=systemd-modules-load.service systemd-udev-trigger.service
+ConditionPathExists=/usr/bin/openrgb
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/nos/lighting apply
+TimeoutStartSec=3min
+
+[Install]
+WantedBy=multi-user.target

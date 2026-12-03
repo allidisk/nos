@@ -1,0 +1,130 @@
+#!/usr/bin/env python3
+"""RGB lights (fans, memory, motherboard, keyboards, strips) in nOS colours, through OpenRGB.
+
+  lighting apply          does what /etc/nos/lighting.conf says; runs when the computer starts and wakes
+  lighting set CHOICE     nos, off or leave: saves it, then applies it (Settings runs this through pkexec)
+
+What was found is written to /run/nos/lighting.json for Settings and the installer:
+  {"choice": "nos", "devices": [{"name": ..., "type": ...}], "done": true}
+"""
+import json, os, pathlib, re, shutil, subprocess, sys, tempfile
+
+CONF = pathlib.Path("/etc/nos/lighting.conf")
+STATE = pathlib.Path("/run/nos/lighting.json")
+CONFIG_DIR = os.environ.get("NOS_OPENRGB_CONFIG", "/etc/openrgb")
+CHOICES = ("nos", "off", "leave")
+TEAL, YELLOW = "00B8A3", "FFC833"
+
+
+def choice():
+    try:
+        for line in CONF.read_text().splitlines():
+            k, _, v = line.partition("=")
+            if k.strip() == "choice" and v.strip() in CHOICES:
+                return v.strip()
+    except OSError:
+        pass
+    return "nos"
+
+
+def openrgb(*args, timeout=120):
+    os.makedirs(CONFIG_DIR, exist_ok=True)
+    env = dict(os.environ, QT_QPA_PLATFORM="offscreen")
+    r = subprocess.run(["openrgb", "--noautoconnect", "--config", CONFIG_DIR, *args], capture_output=True, text=True, timeout=timeout, env=env, cwd="/")
+    return r.stdout
+
+
+def words(text):
+    """'[Direct] Static 'Color Cycle'' -> ['Direct', 'Static', 'Color Cycle']"""
+    return [a or b for a, b in re.findall(r"'([^']*)'|(\S+)", text.replace("[", " ").replace("]", " "))]
+
+
+def devices():
+    out, d = [], None
+    for line in openrgb("--list-detailed").splitlines():
+        m = re.match(r"^(\d+): (.+)$", line)
+        if m:
+            d = {"index": int(m[1]), "name": m[2].strip(), "type": "", "modes": [], "leds": 0}
+            out.append(d)
+        elif d and ":" in line:
+            k, _, v = line.strip().partition(":")
+            if k == "Type":
+                d["type"] = v.strip()
+            elif k == "Modes":
+                d["modes"] = words(v)
+            elif k == "LEDs":
+                d["leds"] = len(words(v))
+    return out
+
+
+def pattern(n):
+    """Teal, with every third light yellow: like the tiles on the start screen."""
+    return ",".join(YELLOW if i % 3 == 2 else TEAL for i in range(max(1, n)))
+
+
+def plan(d, what):
+    modes = {m.lower(): m for m in d["modes"]}
+    if what == "nos":
+        if "direct" in modes and d["leds"] > 1:
+            return ["-m", "direct", "-c", pattern(d["leds"])]
+        if "static" in modes:
+            return ["-m", "static", "-c", TEAL]
+        if "direct" in modes:
+            return ["-m", "direct", "-c", TEAL]
+    if what == "off":
+        if "off" in modes:
+            return ["-m", "off"]
+        if "direct" in modes:
+            return ["-m", "direct", "-c", "000000"]
+        if "static" in modes:
+            return ["-m", "static", "-c", "000000"]
+    return None
+
+
+def save_state(state):
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile("w", dir=STATE.parent, delete=False) as f:
+        json.dump(state, f)
+    os.chmod(f.name, 0o644)
+    os.replace(f.name, STATE)
+
+
+def apply():
+    what = choice()
+    if not shutil.which("openrgb"):
+        save_state({"choice": what, "devices": [], "done": True})
+        return
+    if what == "leave":
+        # Not even a look: the lights stay exactly as the hardware and its own software left them.
+        try:
+            known = json.loads(STATE.read_text()).get("devices", [])
+        except (OSError, ValueError):
+            known = []
+        save_state({"choice": what, "devices": known, "done": True})
+        return
+    found = devices()
+    args = []
+    for d in found:
+        p = plan(d, what)
+        if p:
+            args += ["-d", str(d["index"]), *p]
+    if args:
+        openrgb(*args)
+    save_state({"choice": what, "devices": [{"name": d["name"], "type": d["type"]} for d in found], "done": True})
+
+
+def main():
+    if os.geteuid() != 0:
+        sys.exit("lighting: run as the administrator")
+    if len(sys.argv) == 2 and sys.argv[1] == "apply":
+        apply()
+    elif len(sys.argv) == 3 and sys.argv[1] == "set" and sys.argv[2] in CHOICES:
+        CONF.parent.mkdir(parents=True, exist_ok=True)
+        CONF.write_text(f"# RGB lights: nos (nOS colours), off, or leave (nOS does not touch them)\nchoice={sys.argv[2]}\n")
+        apply()
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main()
