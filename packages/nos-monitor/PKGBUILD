@@ -1,0 +1,21 @@
+pkgname=nos-monitor
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="nOS System Monitor: how hard the computer is working, and what is running"
+arch=(x86_64)
+license=(GPL-3.0-or-later)
+depends=(nos-shell qt6-declarative qt6-svg pciutils)
+optdepends=('nvidia-utils: how busy NVIDIA graphics cards are')
+makedepends=(cmake ninja)
+options=(!debug)
+
+build() {
+  cmake -S "$startdir" -B "$srcdir/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -Wno-author
+  cmake --build "$srcdir/build"
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install "$srcdir/build"
+  install -Dm644 "$startdir/data/org.nos.Monitor.desktop" -t "$pkgdir/usr/share/applications"
+  install -Dm644 "$startdir/data/org.nos.Monitor.svg" -t "$pkgdir/usr/share/icons/hicolor/scalable/apps"
+}

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=System Monitor
+GenericName=What is running
+Comment=How hard the computer is working, and what is running
+Exec=nos-monitor
+Icon=org.nos.Monitor
+Categories=System;Monitor;
+Keywords=monitor;task manager;processes;cpu;memory;ram;gpu;disk;network;end;quit;stuck;
+StartupWMClass=org.nos.Monitor
