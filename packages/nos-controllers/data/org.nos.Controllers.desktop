@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Controller Setup
+GenericName=Controllers
+Comment=Pair, test and join controllers
+Exec=nos-controllers
+Icon=org.nos.Controllers
+Categories=Settings;HardwareSettings;
+Keywords=controller;gamepad;joystick;bluetooth;pair;joy-con;test;rumble;
+StartupWMClass=org.nos.Controllers

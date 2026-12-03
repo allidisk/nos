@@ -4,3 +4,5 @@
 /etc/systemd/system-generators/systemd-gpt-auto-generator /dev/null
 # Live image only: it fails on our own disc, which has no partitions for it to attach. Harmless but noisy.
 /etc/systemd/system/systemd-loop@.service /dev/null
+# Bluetooth answers on the system bus by this name
+/etc/systemd/system/dbus-org.bluez.service /usr/lib/systemd/system/bluetooth.service

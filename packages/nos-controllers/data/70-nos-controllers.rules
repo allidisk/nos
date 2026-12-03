@@ -1,0 +1,5 @@
+# Controller Setup joins two Joy-Con into one controller from the signed-in person's session, so it needs uinput.
+# Steam's own rules give the same access for the same reason.
+KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"
+# USB adapters for older controllers, which emulators read directly rather than through a driver.
+SUBSYSTEM=="usb", ATTRS{idVendor}=="057e", ATTRS{idProduct}=="0337", TAG+="uaccess"

@@ -28,6 +28,7 @@ Singleton {
         "org.nos.Activity": { name: "Activity", text: "What you have been up to", glyph: "activity", color: "#f7b2e0" },
         "org.nos.Windows": { name: "Windows programs", text: "Run programs made for Windows", glyph: "window", color: "#9fd3f2" },
         "org.nos.Games": { name: "Game Manager", text: "Every game on this computer in one place", glyph: "game", color: "#c4b0ff" },
+        "org.nos.Controllers": { name: "Controller Setup", text: "Pair, test and join controllers", glyph: "game", color: "#ffb38a" },
         "org.nos.SmartUpdate": { name: "nOS Smart Update", text: "Keep nOS up to date", glyph: "loop", color: "#ffd25e" },
         "org.nos.Backup": { name: "nOS Backup", text: "Copies of everyone's files", glyph: "drive", color: "#b9e28a" },
         "org.nos.Repair": { name: "nOS Repair", text: "For when nOS acts up", glyph: "gear", color: "#ffa9bd" },

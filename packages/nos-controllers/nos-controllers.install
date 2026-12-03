@@ -1,0 +1,9 @@
+# Bluetooth starts with the computer. The live disc has it on already; this is for nOS installed before it came.
+# uinput loads at boot from now on; load it now too, so joining Joy-Con works without restarting.
+post_install() {
+  systemctl enable bluetooth.service >/dev/null 2>&1 || true
+  systemctl start bluetooth.service >/dev/null 2>&1 || true
+  modprobe uinput 2>/dev/null || true
+  udevadm trigger --subsystem-match=misc --sysname-match=uinput 2>/dev/null || true
+}
+post_upgrade() { post_install; }

@@ -6,7 +6,7 @@ Names marked **open** need a decision before the app is built.
 | App | What it is | Milestone | Notes |
 |---|---|---|---|
 | Toadstool | File manager | done | Add: zip files, search in subfolders, phones, network folders (7) |
-| Settings | Settings | done | Bluetooth comes with Controller Setup (7) |
+| Settings | Settings | done | Includes a Bluetooth page for every kind of device (Quickshell.Bluetooth over BlueZ). Not tried with real Bluetooth yet: the VM has none |
 | nOS Market | Flathub frontend | done | Apps only; nOS itself updates in nOS Smart Update |
 | nOS Backup | Daily copies of everyone's files on another disk, plain folders | done (6c) | rsync with hard links; NTFS disks so Windows can open them |
 | nOS Repair | Rescue tools in Recovery | done (6c) | Snapshots, start-up, files, disk check, reinstall keeping files |
@@ -30,7 +30,7 @@ Names marked **open** need a decision before the app is built.
 | Game Manager | PC games, emulator launcher | done | packages/nos-games. Reads Steam's and Heroic's own files for installed games and the covers they already downloaded; finds installed emulators by their app entry (Categories=Emulator); games you add yourself (.exe through umu-launcher/Proton, each in its own space; .sh and AppImages as they are), with play time and your own picture. "Install Steam" and "Install Proton" turn on multilib and install the 32-bit drivers for the card (system games). Launch options for 15 emulators (RetroArch, Dolphin, PCSX2, DuckStation, PPSSPP, mGBA, melonDS, Cemu, RPCS3, Azahar, xemu, Flycast, MAME, ScummVM, DOSBox Staging) as switches, choices, sliders and boxes, taken from each one's own documentation (data/emulators.json), plus a free "More options" box for any emulator; a game file can be added to play with a chosen emulator. Ryujinx has no table yet (its documentation could not be fetched). Tried in the VM with a pretend Steam library; Heroic not yet tried with a real account |
 | Windows programs | Open .exe and .msi files with a double-click | done | packages/nos-windows. Wine for apps, each in its own folder (prefix) so one cannot break another. Games go through Proton (Steam's, or umu-launcher for games from elsewhere) in the Game Manager. Needs 32-bit libraries (multilib) |
 | fastfetch logo | nOS logo in fastfetch, in text | 7 | Original drawing in the n, O, S tile shapes and nOS colours. fastfetch shipped with it, so the logo shows up when it is run |
-| Controller Setup | Pair and test controllers | 7 | See below |
+| Controller Setup | Pair, test and join controllers | done | packages/nos-controllers, a Quickshell app. Pairs over Bluetooth (trusts each, so it reconnects by itself), draws a plain controller that lights up with every button, stick and trigger, rumble test, battery. "Two Joy-Con as one": nos-joypair, a small user service, holds both and makes one joined controller through uinput under the name joycond uses, so SDL, Steam and emulators know it. Tried in the VM with pretend controllers; real Bluetooth pairing and real Joy-Con not tried yet |
 | System monitor | What is running | 7 | Added |
 | Printers | Printing and scanning | 7 | Added. Part of settings |
 | nOS Help | Guides | 7 | Written as each app lands, gathered here |
@@ -66,6 +66,16 @@ Checked against Arch's kernel 7.3.6. "Yes" means the driver is there; none of it
 |---|---|
 | Wii Remote, Wii U Pro Controller | Driver yes (hid-wiimote). Pairing depends on the BlueZ wiimote plugin |
 | Switch Pro Controller | Yes, USB and Bluetooth (hid-nintendo) |
-| Joy-Con | Yes, Bluetooth. Using two as one controller needs our own pairing step or joycond (not in Arch's repos) |
+| Joy-Con | Yes, Bluetooth. Two as one: Controller Setup joins them (nos-joypair); rumble does not pass through the joined one yet |
 | Switch 2 Pro Controller, Joy-Con 2 | Not in 7.3.6. A newer driver is USB only; Bluetooth needs a custom pairing step nobody has finished |
-| GameCube controller via adapter | Not covered by these drivers; to research |
+| GameCube controller via adapter | No kernel driver; emulators read the USB adapter directly. nos-controllers gives the signed-in person access to it (udev rule) |
+| Xbox controllers over Bluetooth (One S onward, Series X and S) | Driver yes (hid-microsoft, xpad). Should pair like any other in Controller Setup; not tried |
+| Xbox Wireless Adapter (USB dongle) | Not Bluetooth. Needs the xone driver, which is not in Arch's repos. To do in 7 |
+| DualShock 4, DualSense | Driver yes (hid-playstation, hid-sony), with rumble, lights and battery. Should pair like any other; not tried |
+| DualShock 3 | Pairs by cable once, and BlueZ then asks for that to be allowed. Controller Setup cannot answer that yet. To do in 7 |
+
+Still to do for controllers in milestone 7:
+
+- Xbox Wireless Adapter: package xone (its driver and firmware) so the dongle works.
+- DualShock 3: answer BlueZ's request when one is plugged in, so cable pairing works.
+- Try real Xbox and PlayStation controllers (and real Joy-Con, Bluetooth pairing and rumble) on the user's own PC.

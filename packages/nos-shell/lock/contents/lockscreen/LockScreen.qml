@@ -12,7 +12,9 @@ Item {
 
     readonly property bool passed: authenticator.unlocked   // only the locker can set this
     property string message: ""
-    readonly property bool asking: authenticator.promptForSecret !== "" || authenticator.prompt !== ""
+    // After an answer the old prompt stays up, but that check is over: a new one has to start before anything typed counts.
+    property bool spent: false
+    readonly property bool asking: (authenticator.promptForSecret !== "" || authenticator.prompt !== "") && !spent
 
     function leave() { if (passed) Qt.quit(); }
     onClearPassword: field.text = ""
@@ -27,11 +29,13 @@ Item {
             if (kind !== undefined && kind != 0) return; // fingerprint or card, not the password
             lock.message = "That's not it. Try again.";
             field.wrong();
+            again.restart();
         }
         function onPromptForSecretChanged() { if (authenticator.promptForSecret !== "") field.take(); }
     }
     // The checker needs a moment to start, and again after a wrong answer. Asking while it is busy does nothing.
-    Timer { interval: 400; repeat: true; triggeredOnStart: true; running: !lock.passed && !lock.asking && !authenticator.busy; onTriggered: authenticator.startAuthenticating() }
+    Timer { interval: 400; repeat: true; triggeredOnStart: true; running: !lock.passed && !lock.asking && !lock.spent && !authenticator.busy; onTriggered: authenticator.startAuthenticating() }
+    Timer { id: again; interval: 1500; onTriggered: { lock.spent = false; authenticator.startAuthenticating(); } }
     Component.onCompleted: field.take()
 
     Backdrop { anchors.fill: parent }
@@ -59,7 +63,7 @@ Item {
             enabled: lock.asking && !authenticator.busy
             secret: authenticator.prompt === ""
             onEnabledChanged: if (enabled) take()
-            onAccepted: t => { if (!lock.asking) return; lock.message = ""; text = ""; authenticator.respond(t); }
+            onAccepted: t => { if (!lock.asking) return; lock.message = ""; text = ""; lock.spent = true; authenticator.respond(t); }
         }
         // No password on this account: nothing to type, but still a deliberate step.
         Press {

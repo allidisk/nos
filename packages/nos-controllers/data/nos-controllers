@@ -1,0 +1,5 @@
+#!/bin/sh
+# Opens Controller Setup, or brings the open one forward.
+dir=/usr/share/nos/controllers
+quickshell --path "$dir" ipc call controllers show >/dev/null 2>&1 && exit 0
+exec quickshell --path "$dir"

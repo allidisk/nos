@@ -31,6 +31,9 @@ nos-calendar
 nos-activity
 nos-windows
 nos-games
+nos-controllers
+bluez
+bluez-utils
 nos-boot
 nos-installer
 nos-updates
