@@ -34,8 +34,10 @@ struct Pad {
     QSocketNotifier *note = nullptr;
     bool nintendo = false;
     int stickX = 0, stickY = 0;   // -1, 0 or 1, after the dead zone
+    int rightX = 0, rightY = 0;   // the right stick: scrolls web pages
     int hatX = 0, hatY = 0;
     QHash<int, int> held;         // our key -> how many sources hold it (d-pad and stick may both)
+    QHash<int, int> sent;         // the key each held one was sent as (Firefox gets its own)
 };
 
 class Nav : public QObject {
@@ -187,7 +189,7 @@ private:
     void drop(Pad *p) {
         if (!p) return;
         for (auto i = p->held.cbegin(); i != p->held.cend(); ++i)
-            if (i.value() > 0) key(i.key(), 0);
+            if (i.value() > 0) key(p->sent.value(i.key(), i.key()), 0);
         delete p->note;
         if (p->dev) libevdev_free(p->dev);
         if (p->fd >= 0) ::close(p->fd);
@@ -196,11 +198,13 @@ private:
 
     // Is something of ours in front? The shell keeps this file up to date.
     // It also names the window in front ("win"), empty for nOS's own menus, which pick their first item themselves.
-    bool ours(QString *win = nullptr) const {
+    // "web" says Firefox is in front: its nOS Controller add-on moves around the page on keys of its own.
+    bool ours(QString *win = nullptr, bool *web = nullptr) const {
         QFile f(QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation) + QStringLiteral("/nos-front.json"));
         if (!f.open(QIODevice::ReadOnly)) return false;
         const QJsonObject o = QJsonDocument::fromJson(f.readAll()).object();
         if (win) *win = o[QStringLiteral("win")].toString();
+        if (web) *web = o[QStringLiteral("web")].toBool();
         return o[QStringLiteral("nav")].toBool();
     }
 
@@ -209,24 +213,41 @@ private:
         libevdev_uinput_write_event(m_keys, EV_KEY, code, value);
         libevdev_uinput_write_event(m_keys, EV_SYN, SYN_REPORT, 0);
     }
+    // In Firefox: Enter is F18 and Escape F19 (the add-on's A and B), and Tab switches tabs (Ctrl+Tab).
     void tap(int code, bool shift = false) {
-        if (!ours()) return;
+        bool web = false;
+        if (!ours(nullptr, &web)) return;
+        bool ctrl = false;
+        if (web) {
+            if (code == KEY_ENTER) code = KEY_F18;
+            else if (code == KEY_ESC) code = KEY_F19;
+            else if (code == KEY_TAB) ctrl = true;
+        }
+        if (ctrl) key(KEY_LEFTCTRL, 1);
         if (shift) key(KEY_LEFTSHIFT, 1);
         key(code, 1);
         key(code, 0);
         if (shift) key(KEY_LEFTSHIFT, 0);
+        if (ctrl) key(KEY_LEFTCTRL, 0);
     }
+    // The right stick holds RIGHT + an arrow key; it only does something in Firefox, where it scrolls.
+    static constexpr int RIGHT = 1000;
     // A direction held from one source (d-pad or stick). Held keys repeat in the app, like a held arrow key.
     void hold(Pad *p, int code, bool down) {
         int &n = p->held[code];
         if (down) {
             QString win;
-            const bool mine = n == 0 && ours(&win);
+            bool web = false;
+            const bool mine = n == 0 && ours(&win, &web);
             // A window starts with nothing picked, so arrows have nowhere to move from: the first push picks its first button.
-            if (mine && !win.isEmpty() && !m_seen.contains(win)) { m_seen.insert(win); tap(KEY_TAB); return; }
-            if (n++ == 0 && mine) key(code, 1);
+            if (mine && code < RIGHT && !win.isEmpty() && !m_seen.contains(win)) { m_seen.insert(win); tap(KEY_TAB); return; }
+            // In Firefox the d-pad is F14 to F17 for the add-on, and the right stick plain arrows, which scroll.
+            int as = code;
+            if (code >= RIGHT) as = web ? code - RIGHT : 0;
+            else if (web) as = code == KEY_UP ? KEY_F14 : code == KEY_DOWN ? KEY_F15 : code == KEY_LEFT ? KEY_F16 : KEY_F17;
+            if (n++ == 0 && mine && as) { p->sent[code] = as; key(as, 1); }
             else if (n == 1) n = 0;   // not ours: forget it, so it never needs letting go
-        } else if (n > 0 && --n == 0) key(code, 0);
+        } else if (n > 0 && --n == 0) key(p->sent.value(code, code), 0);
     }
     void axis(Pad *p, int &was, int now, int less, int more) {
         if (now == was) return;
@@ -296,6 +317,8 @@ private:
         case ABS_Y: axis(p, p->stickY, side(p, code, value, p->stickY), KEY_UP, KEY_DOWN); break;
         case ABS_HAT0X: axis(p, p->hatX, value < 0 ? -1 : value > 0 ? 1 : 0, KEY_LEFT, KEY_RIGHT); break;
         case ABS_HAT0Y: axis(p, p->hatY, value < 0 ? -1 : value > 0 ? 1 : 0, KEY_UP, KEY_DOWN); break;
+        case ABS_RX: axis(p, p->rightX, side(p, code, value, p->rightX), RIGHT + KEY_LEFT, RIGHT + KEY_RIGHT); break;
+        case ABS_RY: axis(p, p->rightY, side(p, code, value, p->rightY), RIGHT + KEY_UP, RIGHT + KEY_DOWN); break;
         }
     }
 

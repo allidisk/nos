@@ -79,7 +79,9 @@ ShellRoot {
     readonly property bool gameInFront: !padNav && front !== null && (/^steam/i.test(front.appId) || front.appId === "gamescope" || front.fullscreen)
     // The window too, so the first push in a new one can pick its first button. Empty while a menu of ours is open.
     readonly property bool menuOpen: Ui.homeOpen || Ui.quickOpen || Ui.keysOpen || Ui.question !== null || auth.visible || welcome.visible
-    readonly property string frontNote: JSON.stringify({ nav: padNav, win: menuOpen || front === null ? "" : front.uuid })
+    // In Firefox, the nOS Controller add-on moves around the page itself (see nos-firefox/pad), so the service sends it its own keys.
+    readonly property bool padWeb: !menuOpen && front !== null && front.appId === "firefox"
+    readonly property string frontNote: JSON.stringify({ nav: padNav, web: padWeb, win: menuOpen || padWeb || front === null ? "" : front.uuid })
     onFrontNoteChanged: frontFile.setText(frontNote)
     FileView { id: frontFile; path: Quickshell.env("XDG_RUNTIME_DIR") + "/nos-front.json"; blockWrites: true; Component.onCompleted: setText(root.frontNote) }
     // Steam's controller settings bring Steam forward when Home is tapped, on top of nOS Home. Say once how to turn that off.
@@ -101,6 +103,7 @@ ShellRoot {
         }
         // The on-screen keyboard: open it, or (pressed again) type what was written and close it.
         function keys(): void { if (Ui.keysOpen) keyboard.finish(false); else { Ui.keysOpen = true; Sfx.play("tap"); } }
+        function openKeys(): void { if (!Ui.keysOpen) { Ui.keysOpen = true; Sfx.play("tap"); } }
         function home(): void { Ui.toggleHome(); }
         function quick(): void { Ui.toggleQuick(); }
         function status(): string {

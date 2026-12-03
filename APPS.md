@@ -84,8 +84,14 @@ Games, Steam and Controller Setup get the controller untouched. Home: a tap open
 (Steam uses that tap); holding it for a second opens Home anywhere, over a full-screen game too. The first time Steam opens, a tip says
 how to turn off "Guide button focuses Steam". Tried in the VM with a pretend controller.
 
-Still to do for controllers in milestone 7:
+**Web pages** (nos-firefox/pad, the "nOS Controller" add-on, shipped like the home page add-on): while Firefox is in front, nos-padnav
+sends it keys of its own (F14 to F19) instead of arrows. The d-pad or left stick jumps between links, buttons and fields by where
+they are on the page, with a ring on the one picked; A presses, B goes back a page (or leaves full screen), the right stick scrolls,
+the shoulders switch tabs. A on a text field opens the nOS keyboard, through a small native messaging helper (firefox-keyboard).
+Built into the nOS home page too. Not on Firefox's own pages (settings, add-ons) or inside frames. Tried in the VM on a test page;
+not yet on real websites, the home page or tab switching.
 
+Still to do for controllers in milestone 7:
 
 - Xbox Wireless Adapter: package xone (its driver and firmware) so the dongle works.
 - DualShock 3: answer BlueZ's request when one is plugged in, so cable pairing works.

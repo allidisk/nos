@@ -56,6 +56,12 @@ int main(int argc, char **argv) {
             double a = 0, b = 0;
             int n = std::sscanf(line, "%31s %lf %lf", what, &a, &b);
             if (n < 1) continue;
+            if (!strcmp(what, "rstick")) {
+                libevdev_uinput_write_event(u, EV_ABS, ABS_RX, int(a * 32767));
+                libevdev_uinput_write_event(u, EV_ABS, ABS_RY, int(b * 32767));
+                libevdev_uinput_write_event(u, EV_SYN, SYN_REPORT, 0);
+                continue;
+            }
             if (!strcmp(what, "stick")) {
                 libevdev_uinput_write_event(u, EV_ABS, ABS_X, int(a * 32767));
                 libevdev_uinput_write_event(u, EV_ABS, ABS_Y, int(b * 32767));

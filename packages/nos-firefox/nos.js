@@ -18,3 +18,6 @@ pref("media.ffmpeg.vaapi.enabled", true);
 // The nOS home page (an ordinary add-on: turn it off under Add-ons to get Firefox's page back)
 pref("extensions.startupScanScopes", 4);                  // find it in existing profiles too
 pref("extensions.installedDistroAddon.home@nos.invalid", true);
+
+// nOS Controller: moving around web pages with a controller (also an ordinary add-on)
+pref("extensions.installedDistroAddon.pad@nos.invalid", true);

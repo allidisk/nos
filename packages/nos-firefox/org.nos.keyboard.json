@@ -1,0 +1,7 @@
+{
+  "name": "org.nos.keyboard",
+  "description": "Opens the nOS on-screen keyboard",
+  "path": "/usr/lib/nos/firefox-keyboard",
+  "type": "stdio",
+  "allowed_extensions": ["pad@nos.invalid"]
+}

@@ -1,5 +1,5 @@
 pkgname=nos-firefox
-pkgver=0.2.2
+pkgver=0.3.0
 pkgrel=1
 pkgdesc='Firefox defaults and styling for nOS (Firefox itself is unchanged)'
 arch=(any)
@@ -10,12 +10,18 @@ backup=(etc/firefox/policies/policies.json)
 makedepends=(libarchive)
 
 build() {
-  (cd "$startdir/home" && bsdtar -c --format zip -f "$srcdir/home.xpi" *)
+  # The home page uses the controller script too: content scripts do not reach add-on pages.
+  rm -rf "$srcdir/home" && cp -r "$startdir/home" "$srcdir/home" && cp "$startdir/pad/pad.js" "$srcdir/home/"
+  (cd "$srcdir/home" && bsdtar -c --format zip -f "$srcdir/home.xpi" *)
+  (cd "$startdir/pad" && bsdtar -c --format zip -f "$srcdir/pad.xpi" *)
 }
 
 package() {
   install -Dm644 "$srcdir/home.xpi" "$pkgdir/usr/lib/firefox/browser/extensions/home@nos.invalid.xpi"
+  install -Dm644 "$srcdir/pad.xpi" "$pkgdir/usr/lib/firefox/browser/extensions/pad@nos.invalid.xpi"
   install -Dm644 "$startdir/nos.js" "$pkgdir/usr/lib/firefox/browser/defaults/preferences/nos.js"
   install -Dm644 "$startdir/policies.json" -t "$pkgdir/etc/firefox/policies"
   install -Dm755 "$startdir/firefox-style" -t "$pkgdir/usr/lib/nos"
+  install -Dm755 "$startdir/firefox-keyboard" -t "$pkgdir/usr/lib/nos"
+  install -Dm644 "$startdir/org.nos.keyboard.json" -t "$pkgdir/usr/lib/mozilla/native-messaging-hosts"
 }
