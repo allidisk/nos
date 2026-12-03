@@ -1,5 +1,5 @@
 pkgname=nos-smart-update
-pkgver=0.1.1
+pkgver=0.1.2
 pkgrel=1
 pkgdesc='nOS Smart Update: nOS, drivers, firmware and apps, with a snapshot before each change'
 arch=(x86_64)

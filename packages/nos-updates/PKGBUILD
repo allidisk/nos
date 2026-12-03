@@ -1,5 +1,5 @@
 pkgname=nos-updates
-pkgver=0.3.2
+pkgver=0.4.0
 pkgrel=1
 pkgdesc='nOS snapshots and updates'
 arch=(any)

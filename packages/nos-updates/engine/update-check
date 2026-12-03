@@ -24,12 +24,24 @@ def sync():
     if not local.is_symlink():
         local.unlink(missing_ok=True) if local.exists() and not local.is_dir() else None
         local.symlink_to("/var/lib/pacman/local")
+    # A check that was cut off (the computer turned off mid-way) leaves its lock behind, and would stop every later one.
+    lock = db / "db.lck"
+    try:
+        if time.time() - lock.stat().st_mtime > 600:
+            lock.unlink()
+    except OSError:
+        pass
     r = run("fakeroot", "--", "pacman", "-Sy", "--dbpath", str(db), "--logfile", "/dev/null", "--disable-sandbox", timeout=240)
     return r.returncode == 0
 
+# Only for the live disc: an installed nOS never gets these.
+LIVE_ONLY = {"nos-installer"}
+
 def packages():
-    r = run("pacman", "-Sup", "--dbpath", str(db), "--logfile", "/dev/null", "--print-format", "%r %n %v %s")
     have = dict(l.split() for l in run("pacman", "-Q").stdout.splitlines() if len(l.split()) == 2)
+    # nOS apps that came out after this computer was set up come along with the update.
+    new = [n for n in run("pacman", "-Slq", "--dbpath", str(db), "nos").stdout.split() if n not in have and n not in LIVE_ONLY]
+    r = run("pacman", "-Sup", "--dbpath", str(db), "--logfile", "/dev/null", "--print-format", "%r %n %v %s", *new)
     out = []
     for l in r.stdout.splitlines():
         w = l.split()

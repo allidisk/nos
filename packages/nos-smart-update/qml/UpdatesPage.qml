@@ -156,7 +156,7 @@ Flickable {
                             width: grp.width
                             height: 24
                             Label { x: 48; width: parent.width * 0.42; anchors.verticalCenter: parent.verticalCenter; elide: Text.ElideRight; font.pixelSize: 14; text: modelData.name }
-                            Label { x: parent.width * 0.48; width: parent.width * 0.52; anchors.verticalCenter: parent.verticalCenter; elide: Text.ElideMiddle; color: Theme.soft; font.pixelSize: 13; text: modelData.old + "  to  " + modelData.new }
+                            Label { x: parent.width * 0.48; width: parent.width * 0.52; anchors.verticalCenter: parent.verticalCenter; elide: Text.ElideMiddle; color: Theme.soft; font.pixelSize: 13; text: (modelData.old ? modelData.old + "  to  " : "New, ") + modelData.new }
                         }
                     }
                 }
@@ -205,7 +205,7 @@ Flickable {
                         anchors.verticalCenter: parent.verticalCenter
                         width: parent.width - 170
                         Label { width: parent.width; elide: Text.ElideRight; text: modelData.name; font.weight: Font.ExtraBold }
-                        Label { width: parent.width; elide: Text.ElideRight; color: Theme.soft; font.pixelSize: 13; text: modelData.old + " to " + modelData.new + (modelData.what ? ". " + modelData.what : "") }
+                        Label { width: parent.width; elide: Text.ElideRight; color: Theme.soft; font.pixelSize: 13; text: (modelData.old ? modelData.old + " to " : "New, ") + modelData.new + (modelData.what ? ". " + modelData.what : "") }
                     }
                     PillButton { anchors { right: parent.right; verticalCenter: parent.verticalCenter } face: Theme.well; enabled: System.firmwareBusy === ""; text: System.firmwareBusy === modelData.id ? "Updating" : "Update"; onClicked: { Sound.play("tap"); System.updateFirmware(modelData.id); } }
                 }
