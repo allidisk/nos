@@ -4,7 +4,9 @@
 #include <KCoreDirLister>
 #include <KFileItem>
 #include <KFileUtils>
+#include <KIO/ApplicationLauncherJob>
 #include <KIO/DeleteJob>
+#include <KService>
 #include <KIO/DirectorySizeJob>
 #include <KIO/EmptyTrashJob>
 #include <KIO/FileUndoManager>
@@ -15,6 +17,7 @@
 #include <KIO/RestoreJob>
 #include <KJobUiDelegate>
 #include <QClipboard>
+#include <algorithm>
 #include <QDateTime>
 #include <QDir>
 #include <QGuiApplication>
@@ -260,8 +263,24 @@ void Engine::start(KJob *job, const QString &text) {
 
 void Engine::open(const QUrl &url) {
     const QString nobody = QStringLiteral("There's no app here yet that opens \"%1\".").arg(niceName(url));
+    // Programs made for Windows are the one kind of program a double-click hands to an app:
+    // Windows programs runs them through Wine, each in a space of its own. KDE never offers
+    // executables to apps, so this goes to it by name.
+    const QMimeType type = KFileItem(url).determineMimeType();
+    static const QStringList windows{QStringLiteral("application/vnd.microsoft.portable-executable"), QStringLiteral("application/x-msdownload"),
+                                     QStringLiteral("application/x-ms-dos-executable"), QStringLiteral("application/x-msi")};
+    if (std::any_of(windows.cbegin(), windows.cend(), [&](const QString &w) { return type.inherits(w); })) {
+        const KService::Ptr app = KService::serviceByDesktopName(QStringLiteral("org.nos.Windows"));
+        if (!app) { fail(QStringLiteral("\"%1\" is a program made for Windows. Windows programs isn't installed.").arg(niceName(url))); return; }
+        auto *job = new KIO::ApplicationLauncherJob(app);
+        job->setUrls({url});
+        connect(job, &KJob::result, this, [this, nobody](KJob *j) { if (j->error()) fail(nobody); });
+        Q_EMIT sound(QStringLiteral("open"));
+        job->start();
+        return;
+    }
     // Ask first: with nothing to open it, KIO would quietly cancel.
-    if (!KApplicationTrader::preferredService(KFileItem(url).determineMimeType().name())) { fail(nobody); return; }
+    if (!KApplicationTrader::preferredService(type.name())) { fail(nobody); return; }
     auto *job = new KIO::OpenUrlJob(url);
     job->setRunExecutables(false); // opening a file never runs it
     auto *ui = new KJobUiDelegate;

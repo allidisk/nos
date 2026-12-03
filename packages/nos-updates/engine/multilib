@@ -1,0 +1,11 @@
+#!/bin/sh
+# Turns on Arch's 32-bit packages (multilib). Steam and the 32-bit graphics drivers it needs live there.
+# Safe to run again: it does nothing once the section is on.
+conf="${1:-/etc/pacman.conf}"
+[ -f "$conf" ] || exit 0
+grep -q '^\[multilib\]' "$conf" && exit 0
+if grep -q '^#\[multilib\]$' "$conf"; then
+  sed -i '/^#\[multilib\]$/{s/^#//;n;s/^#[[:space:]]*Include/Include/}' "$conf"
+else
+  printf '\n[multilib]\nInclude = /etc/pacman.d/mirrorlist\n' >> "$conf"
+fi

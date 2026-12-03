@@ -1,5 +1,5 @@
 pkgname=toadstool
-pkgver=0.1.5
+pkgver=0.1.7
 pkgrel=1
 pkgdesc='nOS file manager'
 arch=(x86_64)

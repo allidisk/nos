@@ -502,7 +502,7 @@ def reinstall(plan):
     """Puts nOS in again on the disk it is already on. Everyone's files (@home) stay. The old system is kept as a snapshot."""
     u = plan.get("root") if isinstance(plan, dict) else None
     if not isinstance(u, str) or not re.fullmatch(r"[0-9A-Fa-f-]{36}", u):
-        raise Stop("That is not an nOS to put in again.")
+        raise Stop("That is not an nOS to install again.")
     LOG.parent.mkdir(parents=True, exist_ok=True)
     LOG.write_text("")
     say("check")
@@ -516,11 +516,11 @@ def reinstall(plan):
     try:
         conf = json.loads((top / "@/etc/nos/boot.json").read_text())
         if conf.get("root") != u or not (top / "@home").is_dir() or not (top / "@snapshots").is_dir():
-            raise Stop("This does not look like an nOS that this can put in again.")
+            raise Stop("This does not look like an nOS that this can install again.")
         esp = run("blkid", "-o", "device", "-t", f"PARTUUID={conf['esp']}", check=False).split()
         recovery = run("blkid", "-o", "device", "-t", f"UUID={conf['recovery']}", check=False).split()
         if not esp or not recovery:
-            raise Stop("Its start-up or recovery part is missing, so it can't be put in again here.")
+            raise Stop("Its start-up or recovery part is missing, so it can't be installed again here.")
         esp, recovery = esp[0], recovery[0]
         card = nvidia()
         windows = any(d["windows"] for d in probe()["disks"])

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Windows programs
+GenericName=Windows program support
+Comment=Run programs made for Windows
+Exec=nos-windows %f
+Icon=org.nos.Windows
+Categories=System;Emulator;
+MimeType=application/x-ms-dos-executable;application/x-msdownload;application/vnd.microsoft.portable-executable;application/x-msi;
+Keywords=windows;exe;msi;wine;program;installer;
+StartupWMClass=org.nos.Windows

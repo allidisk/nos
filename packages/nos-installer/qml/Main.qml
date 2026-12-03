@@ -292,14 +292,14 @@ Window {
                     text: win.mode === "replace" ? "Windows and everything else on this disk is erased and cannot come back: " + win.disk.parts.map(p => (p.label ? p.label + " (" : "") + (p.what.startsWith("Windows") ? p.what : p.what.toLowerCase()) + ", " + Helper.size(p.size) + (p.label ? ")" : "")).join("; ") + "." : win.mode === "free" ? "Only the free space is used. Everything already on this disk stays." : win.disk?.parts.length ? "Everything on this disk is erased and cannot come back: " + win.disk.parts.map(p => (p.label ? p.label + " (" : "") + (p.what.startsWith("Windows") ? p.what : p.what.toLowerCase()) + ", " + Helper.size(p.size) + (p.label ? ")" : "")).join("; ") + "." : "This disk looks empty. All of it is used."
                 }
             }
-            Label { width: parent.width; wrapMode: Text.Wrap; color: Theme.soft; text: name.text.trim() + " signs in as " + user.text + " on " + host.text + ". Time zone " + win.zone.replace(/_/g, " ") + ". " + ((win.found.graphics?.makers ?? []).length ? "Graphics drivers for " + win.found.graphics.cards.filter(c => c.maker).map(c => c.name).join(" and ") + " are put in." : "") + (win.windowsStays ? " Windows stays, and can be picked when the computer starts." : "") }
+            Label { width: parent.width; wrapMode: Text.Wrap; color: Theme.soft; text: name.text.trim() + " signs in as " + user.text + " on " + host.text + ". Time zone " + win.zone.replace(/_/g, " ") + ". " + ((win.found.graphics?.makers ?? []).length ? "Graphics drivers for " + win.found.graphics.cards.filter(c => c.maker).map(c => c.name).join(" and ") + " are installed." : "") + (win.windowsStays ? " Windows stays, and can be picked when the computer starts." : "") }
         }
         // --- Working
         Item {
             visible: win.page === "work"
             anchors.fill: parent
             readonly property var all: ({ check: [0, 1, "Having one more look"], partition: [1, 2, "Making room"], format: [2, 4, "Getting the disk ready"], copy: [4, 62, "Copying nOS"], settings: [62, 66, "Setting things up"], person: [66, 68, "Making your account"],
-                drivers: [68, 78, "Putting in drivers"], recovery: [78, 90, "Saving a recovery copy"], startup: [90, 98, "Making it start"], finish: [98, 100, "Finishing"], done: [100, 100, "Done"] })
+                drivers: [68, 78, "Installing drivers"], recovery: [78, 90, "Saving a recovery copy"], startup: [90, 98, "Making it start"], finish: [98, 100, "Finishing"], done: [100, 100, "Done"] })
             readonly property var now: all[Helper.step] ?? [0, 0, ""]
             readonly property real whole: (now[0] + (now[1] - now[0]) * (Helper.part >= 0 ? Helper.part : 0.3)) / 100
             id: work

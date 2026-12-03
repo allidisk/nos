@@ -389,7 +389,7 @@ def update():
         P("/var/lib/pacman/db.lck").unlink()        # left behind by one that was cut off
     tell("running", "look")
     subprocess.run(["systemctl", "reset-failed", "nos-update.service"], capture_output=True)
-    run("systemd-run", "--unit=nos-update", "--collect", "--property=KillMode=mixed", "--description=nOS update", "systemd-inhibit", "--what=shutdown:sleep:idle:handle-lid-switch", "--mode=block", "--who=nOS", "--why=An update is being put in", "/usr/lib/nos/system", "update-now")
+    run("systemd-run", "--unit=nos-update", "--collect", "--property=KillMode=mixed", "--description=nOS update", "systemd-inhibit", "--what=shutdown:sleep:idle:handle-lid-switch", "--mode=block", "--who=nOS", "--why=An update is being installed", "/usr/lib/nos/system", "update-now")
 
 def early_nvidia(root="/"):
     """NVIDIA's driver has to be in the start-up image, so the picture is there from the start."""
@@ -412,7 +412,27 @@ def graphics():
         return
     bad = pacman("-Syu", "--needed", *g["missing"])
     if bad:
-        raise Stop(f"The drivers could not be put in. Is the internet there? ({bad})")
+        raise Stop(f"The drivers couldn't be installed. Is the internet there? ({bad})")
+    if "nvidia" in g["missingMakers"] and early_nvidia():
+        run("mkinitcpio", "-P", timeout=900)
+
+GAMES = {"steam": ["steam"], "proton": ["umu-launcher"]}
+LIB32 = {"nvidia": ["lib32-nvidia-utils"], "amd": ["lib32-vulkan-radeon"], "intel": ["lib32-vulkan-intel"]}
+
+def games(wanted):
+    """Steam, or Proton for games from elsewhere (umu-launcher). Most games are 32-bit somewhere inside, so
+    each card's 32-bit drivers come too; naming them stops pacman picking one at random for a card that isn't there."""
+    ready()
+    if trying() or alive(HOLD):
+        raise Stop("Not now: an update is running, or you are trying a snapshot.")
+    run("/usr/lib/nos/multilib")
+    g = json.loads(run("/usr/lib/nos/graphics"))
+    # A computer without a card we know (a virtual one, say) draws with the processor.
+    lib32 = [p for m in g["makers"] for p in LIB32[m]] or ["vulkan-swrast", "lib32-vulkan-swrast"]
+    # No Lock here: pacman's snapshot hook takes it.
+    bad = pacman("-Syu", "--needed", *g["missing"], *lib32, *[p for w in wanted for p in GAMES[w]])
+    if bad:
+        raise Stop(f"It couldn't be installed. Is the internet there? ({bad})")
     if "nvidia" in g["missingMakers"] and early_nvidia():
         run("mkinitcpio", "-P", timeout=900)
 
@@ -474,6 +494,7 @@ def main():
         elif what == "update-now": update_now()
         elif what in ("graphics", "nvidia"): graphics()
         elif what == "from-image" and len(rest) == 1: from_image(rest[0])
+        elif what == "games" and rest and set(rest) <= GAMES.keys(): games(rest)
         elif what == "take":
             with Lock():
                 ready()

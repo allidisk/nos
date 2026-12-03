@@ -113,7 +113,7 @@ Window {
             // --- Reinstall progress, when it runs
             Tool {
                 visible: Repair.busy === "reinstall"
-                title: ({ check: "Getting ready", snapshot: "Keeping the old nOS as a snapshot", copy: "Copying nOS", settings: "Setting it up as it was", drivers: "Putting in drivers", startup: "Getting it ready to start", finish: "Finishing up" })[Repair.step] ?? "Putting nOS in again"
+                title: ({ check: "Getting ready", snapshot: "Keeping the old nOS as a snapshot", copy: "Copying nOS", settings: "Setting it up as it was", drivers: "Installing drivers", startup: "Getting it ready to start", finish: "Finishing up" })[Repair.step] ?? "Putting nOS in again"
                 line: "Please don't turn the computer off."
                 glyph: "download"
                 tile: "#6fd3c5"
@@ -172,7 +172,7 @@ Window {
             Tool {
                 visible: !!win.sys && Repair.busy !== "reinstall"
                 title: "Graphics drivers"
-                line: "After putting in a new graphics card: Vulkan for games, video played on the card, and NVIDIA's own driver. Nothing is changed if they are all there."
+                line: "After installing a new graphics card: Vulkan for games, video played on the card, and NVIDIA's own driver. Nothing is changed if they are all there."
                 glyph: "desktop"
                 tile: "#a9c8ff"
                 action: PillButton { face: Theme.well; enabled: Repair.busy === ""; text: Repair.busy === "graphics" ? "Putting them in" : "Put them in"; onClicked: { Sound.play("tap"); Repair.act("graphics", win.sys.root); } }
@@ -197,7 +197,7 @@ Window {
                 id: again
                 visible: !!win.sys && Repair.busy !== "reinstall"
                 title: "Put nOS in again"
-                line: "When nothing else helps. nOS is put in fresh from Recovery. Everyone's files, accounts, passwords, Wi-Fi and apps from the Market stay, and the old nOS is kept as a snapshot. Programs added in the terminal need to be added again."
+                line: "When nothing else helps. nOS is installed fresh from Recovery. Everyone's files, accounts, passwords, Wi-Fi and apps from the Market stay, and the old nOS is kept as a snapshot. Programs added in the terminal need to be added again."
                 glyph: "download"
                 tile: "#ff9d8d"
                 Press {

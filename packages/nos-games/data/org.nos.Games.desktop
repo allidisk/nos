@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Game Manager
+GenericName=Games
+Comment=Every game on this computer in one place
+Exec=nos-games
+Icon=org.nos.Games
+Categories=Game;
+Keywords=games;play;steam;heroic;epic;gog;emulator;proton;library;
+StartupWMClass=org.nos.Games

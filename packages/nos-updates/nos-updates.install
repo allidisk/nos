@@ -1,0 +1,5 @@
+post_install() {
+  # Steam and its graphics drivers come from Arch's 32-bit packages.
+  /usr/lib/nos/multilib || true
+}
+post_upgrade() { post_install; }

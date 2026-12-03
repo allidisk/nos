@@ -1,0 +1,225 @@
+{
+  "_about": "Launch options for emulators nOS knows, taken from each one's own documentation (see APPS.md). Types: switch (adds 'on' args), choice (one of 'v': [label, [args]]), number (flag with a value; unset passes nothing), text, file, folder. A flag ending in '=' joins its value. 'many' text repeats the flag for each line. 'after' puts it after the game. Game styles: last (game at the end), dashdash (-- then the game), flag (game after 'flag'), mame (-rompath folder name), folder (scummvm: -p folder --auto-detect).",
+  "emulators": [
+    {
+      "key": "retroarch", "name": "RetroArch", "ids": ["org.libretro.RetroArch", "retroarch"], "bins": ["retroarch"],
+      "game": { "style": "last" },
+      "note": "RetroArch needs a core to play a game file. Pick the core's .so file below.",
+      "options": [
+        { "k": "core", "t": "file", "l": "Core", "h": "The core that plays the game (a .so file, in RetroArch's cores folder)", "f": "-L", "ends": ["so"] },
+        { "k": "fullscreen", "t": "switch", "l": "Full screen", "h": "Always start full screen", "on": ["-f"] },
+        { "k": "menu", "t": "switch", "l": "Start in the menu", "h": "Open RetroArch's menu first", "on": ["--menu"] },
+        { "k": "sram", "t": "choice", "l": "Game saves", "v": [["As set in RetroArch", []], ["Load and save", ["-M", "load-save"]], ["Load, don't save", ["-M", "load-nosave"]], ["Save, don't load", ["-M", "noload-save"]], ["Neither", ["-M", "noload-nosave"]]] },
+        { "k": "host", "t": "switch", "l": "Host a netplay game", "h": "Wait for someone to join as player 2", "on": ["-H"] },
+        { "k": "connect", "t": "text", "l": "Join a netplay game", "h": "The host's address", "f": "-C" },
+        { "k": "nick", "t": "text", "l": "Netplay nickname", "f": "--nick" },
+        { "k": "port", "t": "number", "l": "Netplay port", "f": "--port", "min": 1024, "max": 65535, "step": 1, "d": 55435 },
+        { "k": "frames", "t": "number", "l": "Netplay sync frames", "f": "-F", "min": 0, "max": 16, "step": 1 },
+        { "k": "spectate", "t": "switch", "l": "Netplay spectator", "on": ["--spectate"] },
+        { "k": "ips", "t": "file", "l": "IPS patch", "f": "--ips", "ends": ["ips"] },
+        { "k": "bps", "t": "file", "l": "BPS patch", "f": "--bps", "ends": ["bps"] },
+        { "k": "ups", "t": "file", "l": "UPS patch", "f": "--ups", "ends": ["ups"] },
+        { "k": "nopatch", "t": "switch", "l": "No patches", "h": "Ignore patch files next to the game", "on": ["--no-patch"] },
+        { "k": "replay", "t": "file", "l": "Play a replay", "h": "Needs the same game and core that recorded it", "f": "-P" },
+        { "k": "config", "t": "file", "l": "Settings file", "f": "-c", "ends": ["cfg"] },
+        { "k": "append", "t": "file", "l": "Extra settings file", "h": "Its settings win over the main ones", "f": "--appendconfig", "ends": ["cfg"] }
+      ]
+    },
+    {
+      "key": "dolphin", "name": "Dolphin", "ids": ["org.DolphinEmu.dolphin-emu", "dolphin-emu"], "bins": ["dolphin-emu"],
+      "game": { "style": "flag", "flag": "-e" },
+      "options": [
+        { "k": "batch", "t": "switch", "l": "Game only", "h": "Without Dolphin's own window; needs a game file", "on": ["-b"] },
+        { "k": "confirm", "t": "switch", "l": "Ask before stopping", "on": ["-c"] },
+        { "k": "video", "t": "choice", "l": "Graphics", "v": [["As set in Dolphin", []], ["Vulkan", ["-v", "Vulkan"]], ["OpenGL", ["-v", "OGL"]], ["Software (slow)", ["-v", "Software Renderer"]]] },
+        { "k": "audio", "t": "choice", "l": "Sound emulation", "v": [["As set in Dolphin", []], ["Fast (HLE)", ["-a", "HLE"]], ["Accurate (LLE)", ["-a", "LLE"]]] },
+        { "k": "state", "t": "file", "l": "Start from a save state", "f": "-s" },
+        { "k": "movie", "t": "file", "l": "Play a movie (input recording)", "f": "-m" },
+        { "k": "user", "t": "folder", "l": "User folder", "f": "-u" },
+        { "k": "config", "t": "text", "l": "Settings", "h": "Each as System.Section.Key=Value", "f": "-C", "many": true }
+      ]
+    },
+    {
+      "key": "pcsx2", "name": "PCSX2", "ids": ["net.pcsx2.PCSX2"], "bins": ["pcsx2-qt", "pcsx2"],
+      "game": { "style": "dashdash" },
+      "options": [
+        { "k": "full", "t": "choice", "l": "Full screen", "v": [["As set in PCSX2", []], ["Full screen", ["-fullscreen"]], ["Window", ["-nofullscreen"]]] },
+        { "k": "batch", "t": "switch", "l": "Close when the game stops", "on": ["-batch"] },
+        { "k": "nogui", "t": "switch", "l": "Game only", "h": "Hide PCSX2's own window while playing", "on": ["-nogui"] },
+        { "k": "big", "t": "switch", "l": "Big Picture", "on": ["-bigpicture"] },
+        { "k": "boot", "t": "choice", "l": "Start-up", "v": [["As set in PCSX2", []], ["Fast boot", ["-fastboot"]], ["Full boot", ["-slowboot"]]] },
+        { "k": "speed", "t": "choice", "l": "Speed", "v": [["Normal", []], ["Turbo", ["-turbo"]], ["Unlimited", ["-unlimited"]]] },
+        { "k": "state", "t": "number", "l": "Load save state slot", "f": "-state", "min": 1, "max": 10, "step": 1 },
+        { "k": "statefile", "t": "file", "l": "Load a save state file", "f": "-statefile" },
+        { "k": "gamecfg", "t": "file", "l": "Game settings file", "f": "-gamecfg", "ends": ["ini"] },
+        { "k": "gameargs", "t": "text", "l": "Arguments for the game", "f": "-gameargs" },
+        { "k": "bios", "t": "switch", "l": "Start the system menu", "h": "Instead of a game", "on": ["-bios"] },
+        { "k": "portable", "t": "switch", "l": "Portable", "h": "Keep PCSX2's data next to the program", "on": ["-portable"] },
+        { "k": "datapath", "t": "folder", "l": "Data folder", "f": "-datapath" }
+      ]
+    },
+    {
+      "key": "duckstation", "name": "DuckStation", "ids": ["org.duckstation.DuckStation"], "bins": ["duckstation-qt", "duckstation"],
+      "game": { "style": "dashdash" },
+      "options": [
+        { "k": "full", "t": "choice", "l": "Full screen", "v": [["As set in DuckStation", []], ["Full screen", ["-fullscreen"]], ["Window", ["-nofullscreen"]]] },
+        { "k": "batch", "t": "switch", "l": "Close when the game stops", "on": ["-batch"] },
+        { "k": "nogui", "t": "switch", "l": "Game only", "h": "Hide DuckStation's own window while playing", "on": ["-nogui"] },
+        { "k": "big", "t": "switch", "l": "Big Picture", "on": ["-bigpicture"] },
+        { "k": "boot", "t": "choice", "l": "Start-up", "v": [["As set in DuckStation", []], ["Fast boot", ["-fastboot"]], ["Full boot", ["-slowboot"]]] },
+        { "k": "resume", "t": "switch", "l": "Carry on where you left off", "h": "Load the resume save state", "on": ["-resume"] },
+        { "k": "state", "t": "number", "l": "Load save state slot", "f": "-state", "min": 1, "max": 10, "step": 1 },
+        { "k": "statefile", "t": "file", "l": "Load a save state file", "f": "-statefile" },
+        { "k": "exe", "t": "file", "l": "Start a program file instead of the disc", "f": "-exe" },
+        { "k": "bios", "t": "switch", "l": "Start the system menu", "h": "Instead of a game", "on": ["-bios"] }
+      ]
+    },
+    {
+      "key": "ppsspp", "name": "PPSSPP", "ids": ["org.ppsspp.PPSSPP"], "bins": ["PPSSPPSDL", "ppsspp", "PPSSPPQt"],
+      "game": { "style": "last" },
+      "note": "Options marked 1.21 need PPSSPP 1.21 or newer.",
+      "options": [
+        { "k": "full", "t": "choice", "l": "Full screen", "v": [["As set in PPSSPP", []], ["Full screen", ["--fullscreen"]], ["Window", ["--windowed"]]] },
+        { "k": "pausexit", "t": "switch", "l": "Close when the game ends", "h": "Instead of going back to PPSSPP's menu", "on": ["--pause-menu-exit"] },
+        { "k": "escexit", "t": "switch", "l": "Escape closes it", "on": ["--escape-exit"] },
+        { "k": "state", "t": "file", "l": "Load a save state", "f": "--state=" },
+        { "k": "scale", "t": "number", "l": "Resolution scale (1.21)", "f": "--resolution-scale=", "min": 1, "max": 10, "step": 1 },
+        { "k": "msaa", "t": "choice", "l": "Smoothing (MSAA, 1.21)", "v": [["As set in PPSSPP", []], ["Off", ["--msaa=0"]], ["2x", ["--msaa=1"]], ["4x", ["--msaa=2"]], ["8x", ["--msaa=3"]]] },
+        { "k": "mhz", "t": "number", "l": "Processor speed in MHz (1.21)", "h": "0 lets the game decide", "f": "--cpu-mhz=", "min": 0, "max": 1000, "step": 1 },
+        { "k": "cpu", "t": "choice", "l": "Processor emulation (1.21)", "v": [["As set in PPSSPP", []], ["JIT", ["--cpu=jit"]], ["IR JIT", ["--cpu=jit-ir"]], ["IR interpreter", ["--cpu=ir"]], ["Interpreter", ["--cpu=interpreter"]]] },
+        { "k": "memstick", "t": "folder", "l": "Memory stick folder (1.21)", "f": "--memstick=" },
+        { "k": "vsh", "t": "switch", "l": "Start the system menu (1.21)", "on": ["--vsh"] }
+      ]
+    },
+    {
+      "key": "mgba", "name": "mGBA", "ids": ["io.mgba.mGBA"], "bins": ["mgba-qt", "mgba"],
+      "game": { "style": "last" },
+      "options": [
+        { "k": "scale", "t": "choice", "l": "Window size", "v": [["As set in mGBA", []], ["1x", ["-1"]], ["2x", ["-2"]], ["3x", ["-3"]], ["4x", ["-4"]], ["5x", ["-5"]], ["6x", ["-6"]]] },
+        { "k": "fullscreen", "t": "switch", "l": "Full screen", "on": ["-f"] },
+        { "k": "frameskip", "t": "number", "l": "Skip frames", "h": "Skip every this many frames", "f": "-s", "min": 0, "max": 10, "step": 1 },
+        { "k": "bios", "t": "file", "l": "System file to start with", "h": "Your own, dumped from your console", "f": "-b" },
+        { "k": "patch", "t": "file", "l": "Patch", "h": "BPS, IPS or UPS", "f": "-p", "ends": ["bps", "ips", "ups"] },
+        { "k": "state", "t": "file", "l": "Load a save state", "f": "-t" },
+        { "k": "config", "t": "text", "l": "Settings", "h": "Each as option=value", "f": "-C", "many": true }
+      ]
+    },
+    {
+      "key": "melonds", "name": "melonDS", "ids": ["net.kuribo64.melonDS"], "bins": ["melonDS"],
+      "game": { "style": "last" },
+      "options": [
+        { "k": "fullscreen", "t": "switch", "l": "Full screen", "on": ["-f"] },
+        { "k": "boot", "t": "choice", "l": "Start-up screen", "v": [["When there's a game", []], ["Always", ["-b", "always"]], ["Never", ["-b", "never"]]] },
+        { "k": "second", "t": "file", "l": "Second game slot", "h": "A game for the add-on slot", "after": true }
+      ]
+    },
+    {
+      "key": "cemu", "name": "Cemu", "ids": ["info.cemu.Cemu"], "bins": ["cemu", "Cemu"],
+      "game": { "style": "flag", "flag": "-g" },
+      "options": [
+        { "k": "fullscreen", "t": "switch", "l": "Full screen", "on": ["-f"] },
+        { "k": "ud", "t": "switch", "l": "Upside down", "h": "Draw the picture upside down", "on": ["-u"] },
+        { "k": "account", "t": "text", "l": "Account ID", "f": "-a" },
+        { "k": "mlc", "t": "folder", "l": "System storage folder (mlc)", "f": "-m" },
+        { "k": "interp", "t": "choice", "l": "Processor emulation", "v": [["As set in Cemu", []], ["Interpreter", ["--force-interpreter"]], ["Multi-core interpreter", ["--force-multicore-interpreter"]]] }
+      ]
+    },
+    {
+      "key": "rpcs3", "name": "RPCS3", "ids": ["net.rpcs3.RPCS3"], "bins": ["rpcs3"],
+      "game": { "style": "last" },
+      "options": [
+        { "k": "nogui", "t": "switch", "l": "Game only", "h": "Without RPCS3's own window", "on": ["--no-gui"] },
+        { "k": "fullscreen", "t": "switch", "l": "Full screen", "h": "Only with Game only", "on": ["--fullscreen"], "needs": "nogui" },
+        { "k": "big", "t": "switch", "l": "Big Picture", "on": ["--big-picture"] },
+        { "k": "screen", "t": "number", "l": "Screen for the game", "h": "0 is the first screen", "f": "--game-screen", "min": 0, "max": 5, "step": 1 },
+        { "k": "user", "t": "text", "l": "User ID", "h": "8 digits", "f": "--user-id" },
+        { "k": "config", "t": "file", "l": "Settings file", "f": "--config", "ends": ["yml"] },
+        { "k": "savestate", "t": "file", "l": "Load a save state", "f": "--savestate" }
+      ]
+    },
+    {
+      "key": "azahar", "name": "Azahar", "ids": ["org.azahar_emu.Azahar"], "bins": ["azahar", "azahar-qt"],
+      "game": { "style": "last" },
+      "options": [
+        { "k": "full", "t": "choice", "l": "Full screen", "v": [["As set in Azahar", []], ["Full screen", ["-f"]], ["Window", ["-w"]]] },
+        { "k": "movie", "t": "file", "l": "Play a movie (input recording)", "f": "-p" }
+      ]
+    },
+    {
+      "key": "xemu", "name": "xemu", "ids": ["app.xemu.xemu"], "bins": ["xemu"],
+      "game": { "style": "flag", "flag": "-dvd_path" },
+      "options": [
+        { "k": "fullscreen", "t": "switch", "l": "Full screen", "on": ["-full-screen"] },
+        { "k": "snapshot", "t": "switch", "l": "Forget changes to the hard disk", "h": "Anything written to the hard disk image goes when it closes", "on": ["-snapshot"] },
+        { "k": "config", "t": "file", "l": "Settings file", "f": "-config_path", "ends": ["toml"] }
+      ]
+    },
+    {
+      "key": "flycast", "name": "Flycast", "ids": ["org.flycast.Flycast"], "bins": ["flycast"],
+      "game": { "style": "last" },
+      "options": [
+        { "k": "config", "t": "text", "l": "Settings for this time", "h": "Each as section:key=value; not saved", "f": "-config", "many": true }
+      ]
+    },
+    {
+      "key": "mame", "name": "MAME", "ids": ["org.mamedev.MAME"], "bins": ["mame"],
+      "game": { "style": "mame" },
+      "note": "MAME plays a game by its short name: the game file's name, from its folder.",
+      "options": [
+        { "k": "window", "t": "choice", "l": "Full screen", "v": [["As set in MAME", []], ["Full screen", ["-nowindow"]], ["Window", ["-window"]]] },
+        { "k": "video", "t": "choice", "l": "Graphics", "v": [["As set in MAME", []], ["bgfx", ["-video", "bgfx"]], ["OpenGL", ["-video", "opengl"]], ["Accelerated", ["-video", "accel"]], ["Software", ["-video", "soft"]]] },
+        { "k": "aspect", "t": "choice", "l": "Keep the shape of the picture", "v": [["As set in MAME", []], ["Yes", ["-keepaspect"]], ["No, stretch", ["-nokeepaspect"]]] },
+        { "k": "filter", "t": "choice", "l": "Smoothing", "v": [["As set in MAME", []], ["On", ["-filter"]], ["Off (sharp pixels)", ["-nofilter"]]] },
+        { "k": "vsync", "t": "switch", "l": "Wait for vertical sync", "h": "Less tearing", "on": ["-waitvsync"] },
+        { "k": "sound", "t": "choice", "l": "Sound", "v": [["As set in MAME", []], ["PipeWire", ["-sound", "pipewire"]], ["PulseAudio", ["-sound", "pulse"]], ["SDL", ["-sound", "sdl"]], ["None", ["-sound", "none"]]] },
+        { "k": "volume", "t": "number", "l": "Volume (dB)", "f": "-volume", "min": -32, "max": 0, "step": 1 },
+        { "k": "throttle", "t": "choice", "l": "Speed limit", "v": [["As set in MAME", []], ["Original speed", ["-throttle"]], ["As fast as it goes", ["-nothrottle"]]] },
+        { "k": "speed", "t": "number", "l": "Speed", "h": "1 is the original speed", "f": "-speed", "min": 0.5, "max": 2, "step": 0.1 },
+        { "k": "frameskip", "t": "number", "l": "Skip frames (of every 12)", "f": "-frameskip", "min": 0, "max": 11, "step": 1 },
+        { "k": "autoframeskip", "t": "switch", "l": "Skip frames when needed", "on": ["-autoframeskip"] },
+        { "k": "autosave", "t": "switch", "l": "Save on exit, carry on next time", "on": ["-autosave"] },
+        { "k": "rewind", "t": "switch", "l": "Rewind", "on": ["-rewind"] },
+        { "k": "skipinfo", "t": "switch", "l": "Skip the information screen", "on": ["-skip_gameinfo"] },
+        { "k": "cheat", "t": "switch", "l": "Cheats", "on": ["-cheat"] },
+        { "k": "joystick", "t": "choice", "l": "Controllers", "v": [["As set in MAME", []], ["On", ["-joystick"]], ["Off", ["-nojoystick"]]] },
+        { "k": "state", "t": "text", "l": "Load save state slot", "f": "-state" }
+      ]
+    },
+    {
+      "key": "scummvm", "name": "ScummVM", "ids": ["org.scummvm.ScummVM"], "bins": ["scummvm"],
+      "game": { "style": "folder" },
+      "note": "ScummVM plays a game folder. Pick any file inside it; ScummVM finds the game.",
+      "options": [
+        { "k": "full", "t": "choice", "l": "Full screen", "v": [["As set in ScummVM", []], ["Full screen", ["-f"]], ["Window", ["-F"]]] },
+        { "k": "aspect", "t": "choice", "l": "Correct the picture's shape", "v": [["As set in ScummVM", []], ["Yes", ["--aspect-ratio"]], ["No", ["--no-aspect-ratio"]]] },
+        { "k": "filtering", "t": "switch", "l": "Smoothing", "on": ["--filtering"] },
+        { "k": "renderer", "t": "choice", "l": "Drawing", "v": [["As set in ScummVM", []], ["Software", ["--renderer=software"]], ["OpenGL", ["--renderer=opengl"]], ["OpenGL with shaders", ["--renderer=opengl_shaders"]]] },
+        { "k": "scaler", "t": "choice", "l": "Scaler", "v": [["As set in ScummVM", []], ["Normal", ["--scaler=normal"]], ["HQ", ["--scaler=hq"]], ["Edge", ["--scaler=edge"]], ["AdvMAME", ["--scaler=advmame"]], ["SaI", ["--scaler=sai"]], ["Super SaI", ["--scaler=supersai"]], ["Super Eagle", ["--scaler=supereagle"]], ["PM", ["--scaler=pm"]], ["Dot matrix", ["--scaler=dotmatrix"]], ["TV", ["--scaler=tv"]]] },
+        { "k": "factor", "t": "number", "l": "Scale factor", "f": "--scale-factor=", "min": 1, "max": 5, "step": 1 },
+        { "k": "stretch", "t": "choice", "l": "Fit to the screen", "v": [["As set in ScummVM", []], ["Centre", ["--stretch-mode=center"]], ["Pixel-perfect", ["--stretch-mode=pixel-perfect"]], ["Even pixels", ["--stretch-mode=even-pixels"]], ["Fit", ["--stretch-mode=fit"]], ["Stretch", ["--stretch-mode=stretch"]], ["Fit, keep shape", ["--stretch-mode=fit_force_aspect"]]] },
+        { "k": "music", "t": "number", "l": "Music volume", "f": "--music-volume=", "min": 0, "max": 255, "step": 1 },
+        { "k": "sfx", "t": "number", "l": "Sound effects volume", "f": "--sfx-volume=", "min": 0, "max": 255, "step": 1 },
+        { "k": "speech", "t": "number", "l": "Speech volume", "f": "--speech-volume=", "min": 0, "max": 255, "step": 1 },
+        { "k": "subtitles", "t": "switch", "l": "Subtitles", "on": ["--subtitles"] },
+        { "k": "talkspeed", "t": "number", "l": "Text speed", "f": "--talkspeed=", "min": 0, "max": 255, "step": 1 },
+        { "k": "tempo", "t": "number", "l": "Music tempo (SCUMM games)", "f": "--tempo=", "min": 50, "max": 200, "step": 1 },
+        { "k": "language", "t": "choice", "l": "Language", "v": [["As set in ScummVM", []], ["English", ["--language=en"]], ["English (UK)", ["--language=gb"]], ["German", ["--language=de"]], ["French", ["--language=fr"]], ["Italian", ["--language=it"]], ["Portuguese", ["--language=pt"]], ["Spanish", ["--language=es"]], ["Japanese", ["--language=jp"]], ["Chinese", ["--language=zh"]], ["Korean", ["--language=kr"]], ["Swedish", ["--language=sv"]], ["Hebrew", ["--language=hb"]], ["Russian", ["--language=ru"]], ["Czech", ["--language=cz"]]] },
+        { "k": "slot", "t": "number", "l": "Load saved game slot", "h": "0 is the autosave", "f": "--save-slot=", "min": 0, "max": 99, "step": 1 },
+        { "k": "joystick", "t": "number", "l": "Controller number", "f": "--joystick=", "min": 0, "max": 7, "step": 1 }
+      ]
+    },
+    {
+      "key": "dosbox", "name": "DOSBox Staging", "ids": ["io.github.dosbox-staging"], "bins": ["dosbox"],
+      "game": { "style": "last" },
+      "note": "Pick the game's .exe, .com or .bat; its folder becomes drive C.",
+      "options": [
+        { "k": "fullscreen", "t": "switch", "l": "Full screen", "on": ["--fullscreen"] },
+        { "k": "machine", "t": "choice", "l": "Graphics card", "v": [["As set in DOSBox", []], ["SVGA (S3)", ["--machine", "svga_s3"]], ["VGA", ["--machine", "vgaonly"]], ["EGA", ["--machine", "ega"]], ["CGA", ["--machine", "cga"]], ["Tandy", ["--machine", "tandy"]], ["PCjr", ["--machine", "pcjr"]], ["Hercules", ["--machine", "hercules"]]] },
+        { "k": "noautoexec", "t": "switch", "l": "Skip autoexec", "on": ["--noautoexec"] },
+        { "k": "conf", "t": "file", "l": "Extra settings file", "f": "--conf", "ends": ["conf"] },
+        { "k": "set", "t": "text", "l": "Settings", "h": "Each as setting=value (for example cpu_cycles=5000)", "f": "--set", "many": true },
+        { "k": "mapper", "t": "switch", "l": "Open the key mapper", "on": ["--startmapper"] }
+      ]
+    }
+  ]
+}

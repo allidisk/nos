@@ -59,7 +59,7 @@ Flickable {
                 : System.updates.length ? System.updates.length + (System.updates.length === 1 ? " update" : " updates") + " for nOS"
                 : "nOS is up to date"
             line: page.running ? (page.job.step === "install" || page.job.step === "finish" ? "Please don't turn the computer off." : "You can close this window. It carries on.")
-                : page.job.state === "failed" ? (page.job.touched ? "Some of it was already put in. If nOS misbehaves, go back to the newest snapshot." : "Nothing was changed.")
+                : page.job.state === "failed" ? (page.job.touched ? "Some of it was already installed. If nOS misbehaves, go back to the newest snapshot." : "Nothing was changed.")
                 : System.looking || !System.looked ? "Checking what is new, and whether now is a good time."
                 : System.error === "offline" ? "Check your connection."
                 : System.error === "conflict" ? "Some packages don't fit together yet. Try again in a few hours."
