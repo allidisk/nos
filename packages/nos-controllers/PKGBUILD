@@ -1,10 +1,10 @@
 pkgname=nos-controllers
-pkgver=0.2.0
+pkgver=0.3.0
 pkgrel=1
 pkgdesc='Controller Setup: pair, test and join controllers'
 arch=(x86_64)
 license=(GPL-3.0-or-later)
-depends=(nos-shell quickshell plasma-keyboard bluez bluez-utils libevdev systemd-libs qt6-declarative)
+depends=(nos-shell quickshell libxkbcommon xkeyboard-config bluez bluez-utils libevdev systemd-libs qt6-declarative)
 makedepends=(cmake ninja pkgconf)
 install=nos-controllers.install
 options=(!debug)

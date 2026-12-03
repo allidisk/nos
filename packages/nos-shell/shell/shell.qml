@@ -23,6 +23,7 @@ ShellRoot {
     Toasts {}
     Ring {}
     Ask {}
+    Keyboard { id: keyboard }
     Welcome { id: welcome }
     Auth { id: auth }
 
@@ -77,7 +78,7 @@ ShellRoot {
         || (front.appId.startsWith("org.nos.") && front.appId !== "org.nos.Controllers") || front.appId === "firefox"
     readonly property bool gameInFront: !padNav && front !== null && (/^steam/i.test(front.appId) || front.appId === "gamescope" || front.fullscreen)
     // The window too, so the first push in a new one can pick its first button. Empty while a menu of ours is open.
-    readonly property bool menuOpen: Ui.homeOpen || Ui.quickOpen || Ui.question !== null || auth.visible || welcome.visible
+    readonly property bool menuOpen: Ui.homeOpen || Ui.quickOpen || Ui.keysOpen || Ui.question !== null || auth.visible || welcome.visible
     readonly property string frontNote: JSON.stringify({ nav: padNav, win: menuOpen || front === null ? "" : front.uuid })
     onFrontNoteChanged: frontFile.setText(frontNote)
     FileView { id: frontFile; path: Quickshell.env("XDG_RUNTIME_DIR") + "/nos-front.json"; blockWrites: true; Component.onCompleted: setText(root.frontNote) }
@@ -98,6 +99,8 @@ ShellRoot {
             else if (what === "hold") { Ui.overGame = root.gameInFront; Ui.toggleHome(); }
             else if (!root.gameInFront) Ui.toggleHome();
         }
+        // The on-screen keyboard: open it, or (pressed again) type what was written and close it.
+        function keys(): void { if (Ui.keysOpen) keyboard.finish(false); else { Ui.keysOpen = true; Sfx.play("tap"); } }
         function home(): void { Ui.toggleHome(); }
         function quick(): void { Ui.toggleQuick(); }
         function status(): string {

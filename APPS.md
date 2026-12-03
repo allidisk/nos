@@ -75,15 +75,17 @@ Checked against Arch's kernel 7.3.6. "Yes" means the driver is there; none of it
 | DualShock 3 | Pairs by cable once, and BlueZ then asks for that to be allowed. Controller Setup cannot answer that yet. To do in 7 |
 
 **Moving around nOS with a controller** (nos-padnav, in nos-controllers): while an nOS window or menu is in front, the d-pad and
-left stick are arrow keys, A opens, B goes back, the shoulders step through buttons, and X or Y calls up the on-screen keyboard
-(plasma-keyboard, through KWin). A and B follow the labels: on the right and bottom on Nintendo's controllers, the other way on the rest.
+left stick are arrow keys, A opens, B goes back, the shoulders step through buttons, and X or Y calls up the on-screen keyboard.
+The keyboard is our own (shell/Keyboard.qml): letters, numbers and symbols, moved around with the d-pad, A presses, B deletes,
+R is space, L is shift (twice for capitals). What you write shows on its own line, with Hide for passwords; Done (or X/Y again)
+types it into the window underneath, through nos-padnav, in the keyboard layout chosen in Settings, and its Enter key presses Enter
+after. Works in every app, Wine and X11 ones too. A mouse, touch or a real keyboard work on it as well. A and B follow the labels: on the right and bottom on Nintendo's controllers, the other way on the rest.
 Games, Steam and Controller Setup get the controller untouched. Home: a tap opens nOS Home, except while a game or Steam is in front
 (Steam uses that tap); holding it for a second opens Home anywhere, over a full-screen game too. The first time Steam opens, a tip says
 how to turn off "Guide button focuses Steam". Tried in the VM with a pretend controller.
 
 Still to do for controllers in milestone 7:
 
-- Our own on-screen keyboard, in nOS's look, that a controller can type on (plasma-keyboard takes only touch and mouse). Its own step.
 
 - Xbox Wireless Adapter: package xone (its driver and firmware) so the dongle works.
 - DualShock 3: answer BlueZ's request when one is plugged in, so cable pairing works.

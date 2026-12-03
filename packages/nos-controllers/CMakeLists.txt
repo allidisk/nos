@@ -15,8 +15,9 @@ add_executable(nos-joypair src/joypair.cpp)
 target_link_libraries(nos-joypair PRIVATE Qt6::Core PkgConfig::EVDEV)
 install(TARGETS nos-joypair DESTINATION lib/nos)
 
+pkg_check_modules(XKB REQUIRED IMPORTED_TARGET xkbcommon)
 add_executable(nos-padnav src/padnav.cpp)
-target_link_libraries(nos-padnav PRIVATE Qt6::Core Qt6::DBus PkgConfig::EVDEV)
+target_link_libraries(nos-padnav PRIVATE Qt6::Core Qt6::DBus PkgConfig::EVDEV PkgConfig::XKB)
 install(TARGETS nos-padnav DESTINATION lib/nos)
 
 # Not installed: makes pretend controllers for trying this in a computer with none (build/test-pads.sh).

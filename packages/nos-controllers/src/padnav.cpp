@@ -8,13 +8,14 @@
 // use for it, so a tap is left alone while a game or Steam is in front.
 #include <QCoreApplication>
 #include <QDBusConnection>
-#include <QDBusInterface>
+
 #include <QFile>
 #include <QHash>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
 #include <QSet>
+#include <QSettings>
 #include <QSocketNotifier>
 #include <QStandardPaths>
 #include <QTimer>
@@ -25,6 +26,7 @@
 #include <libevdev/libevdev.h>
 #include <libudev.h>
 #include <unistd.h>
+#include <xkbcommon/xkbcommon.h>
 
 struct Pad {
     int fd = -1;
@@ -37,8 +39,16 @@ struct Pad {
 };
 
 class Nav : public QObject {
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.nos.PadNav")
 public:
     Nav() {
+        // The on-screen keyboard (in the shell) hands us what was written, to type into the window in front.
+        QDBusConnection bus = QDBusConnection::sessionBus();
+        bus.registerService(QStringLiteral("org.nos.PadNav"));
+        bus.registerObject(QStringLiteral("/PadNav"), this, QDBusConnection::ExportScriptableSlots);
+        m_pace.setInterval(6);
+        connect(&m_pace, &QTimer::timeout, this, &Nav::next);
         m_udev = udev_new();
         m_mon = udev_monitor_new_from_netlink(m_udev, "udev");
         udev_monitor_filter_add_match_subsystem_devtype(m_mon, "input", nullptr);
@@ -64,12 +74,74 @@ public:
         udev_unref(m_udev);
     }
 
+public Q_SLOTS:
+    // Types text as key presses, in the keyboard layout chosen in Settings, then Enter if asked.
+    // Waits a moment first, so the window the keyboard covered has its focus back.
+    Q_SCRIPTABLE void Type(const QString &text, bool enter) {
+        const QHash<uint, Stroke> map = strokes();
+        QList<Stroke> todo;
+        for (const uint c : text.toUcs4()) {
+            if (map.contains(c)) todo << map[c];
+            else std::fprintf(stderr, "nos-padnav: U+%04X isn't on this keyboard layout\n", c);
+        }
+        if (enter) todo << Stroke{KEY_ENTER, false, false};
+        QTimer::singleShot(250, this, [this, todo] { m_todo += todo; m_pace.start(); });
+    }
+
 private:
+    struct Stroke { int code; bool shift, altgr; };
+
+    // Which key (and Shift or AltGr) makes each character, from the layout in Settings (kxkbrc), first one listed.
+    static QHash<uint, Stroke> strokes() {
+        QSettings kx(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/kxkbrc"), QSettings::IniFormat);
+        const QByteArray layout = kx.value(QStringLiteral("Layout/LayoutList")).toStringList().value(0, QStringLiteral("us")).toUtf8();
+        const QByteArray variant = kx.value(QStringLiteral("Layout/VariantList")).toStringList().value(0).toUtf8();
+        QHash<uint, Stroke> r;
+        xkb_context *ctx = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
+        xkb_rule_names names{"evdev", "pc105", layout.constData(), variant.constData(), nullptr};
+        xkb_keymap *km = xkb_keymap_new_from_names(ctx, &names, XKB_KEYMAP_COMPILE_NO_FLAGS);
+        if (!km) {
+            names.layout = "us";
+            names.variant = "";
+            km = xkb_keymap_new_from_names(ctx, &names, XKB_KEYMAP_COMPILE_NO_FLAGS);
+        }
+        if (km) {
+            const xkb_mod_mask_t shift = 1u << xkb_keymap_mod_get_index(km, XKB_MOD_NAME_SHIFT);
+            const xkb_mod_mask_t altgr = 1u << xkb_keymap_mod_get_index(km, "Mod5");
+            // Plain keys first, then Shift, then AltGr, so the simplest way wins.
+            for (xkb_level_index_t level = 0; level < 4; ++level)
+                for (xkb_keycode_t kc = xkb_keymap_min_keycode(km); kc <= xkb_keymap_max_keycode(km); ++kc) {
+                    if (kc < 9 || kc - 8 > KEY_MICMUTE || level >= xkb_keymap_num_levels_for_key(km, kc, 0)) continue;
+                    const xkb_keysym_t *syms;
+                    if (xkb_keymap_key_get_syms_by_level(km, kc, 0, level, &syms) != 1) continue;
+                    const uint c = xkb_keysym_to_utf32(syms[0]);
+                    if (!c || c < 32 || r.contains(c)) continue;
+                    xkb_mod_mask_t masks[8];
+                    const size_t n = xkb_keymap_key_get_mods_for_level(km, kc, 0, level, masks, 8);
+                    for (size_t i = 0; i < n; ++i)
+                        if (!(masks[i] & ~(shift | altgr))) { r[c] = Stroke{int(kc - 8), bool(masks[i] & shift), bool(masks[i] & altgr)}; break; }
+                }
+            xkb_keymap_unref(km);
+        }
+        xkb_context_unref(ctx);
+        return r;
+    }
+    void next() {
+        if (m_todo.isEmpty()) { m_pace.stop(); return; }
+        const Stroke s = m_todo.takeFirst();
+        if (s.shift) key(KEY_LEFTSHIFT, 1);
+        if (s.altgr) key(KEY_RIGHTALT, 1);
+        key(s.code, 1);
+        key(s.code, 0);
+        if (s.altgr) key(KEY_RIGHTALT, 0);
+        if (s.shift) key(KEY_LEFTSHIFT, 0);
+    }
+
     void makeKeyboard() {
         libevdev *d = libevdev_new();
         libevdev_set_name(d, "nOS controller keys");
         libevdev_set_id_bustype(d, BUS_VIRTUAL);
-        for (int k : {KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_ENTER, KEY_ESC, KEY_TAB, KEY_LEFTSHIFT})
+        for (int k = KEY_ESC; k <= KEY_MICMUTE; ++k)   // every key, for typing what the on-screen keyboard wrote
             libevdev_enable_event_code(d, EV_KEY, k, nullptr);
         if (libevdev_uinput_create_from_device(d, LIBEVDEV_UINPUT_OPEN_MANAGED, &m_keys) < 0) {
             std::fprintf(stderr, "nos-padnav: can't make the keyboard (is /dev/uinput open to this user?)\n");
@@ -211,7 +283,7 @@ private:
         case BTN_TR: if (down) tap(KEY_TAB); return;
         case BTN_NORTH:
         case BTN_WEST:
-            if (down && ours()) keyboard();
+            if (down && ours()) shell(QStringLiteral("keys"));   // the on-screen keyboard: open it, or Done
             return;
         default:
             if (code == confirm) { if (down) tap(KEY_ENTER); }
@@ -227,18 +299,14 @@ private:
         }
     }
 
-    // KWin's on-screen keyboard: show it, or put it away.
-    void keyboard() {
-        QDBusInterface vk(QStringLiteral("org.kde.KWin"), QStringLiteral("/VirtualKeyboard"), QStringLiteral("org.kde.kwin.VirtualKeyboard"),
-                          QDBusConnection::sessionBus());
-        if (!vk.isValid()) return;
-        if (vk.property("visible").toBool()) vk.setProperty("active", false);
-        else vk.call(QStringLiteral("forceActivate"));
-    }
 
+    // Calls the shell: "keys" opens the on-screen keyboard (or finishes it); "tap" and "hold" are the Home button.
     void shell(const QString &what) {
-        QProcess::startDetached(QStringLiteral("quickshell"), {QStringLiteral("--path"), QStringLiteral("/usr/share/nos/shell"), QStringLiteral("ipc"), QStringLiteral("--any-display"),
-                                                               QStringLiteral("call"), QStringLiteral("shell"), QStringLiteral("pad"), what});
+        QStringList args{QStringLiteral("--path"), QStringLiteral("/usr/share/nos/shell"), QStringLiteral("ipc"), QStringLiteral("--any-display"),
+                         QStringLiteral("call"), QStringLiteral("shell")};
+        if (what == QLatin1String("keys")) args << what;
+        else args << QStringLiteral("pad") << what;
+        QProcess::startDetached(QStringLiteral("quickshell"), args);
     }
 
     udev *m_udev = nullptr;
@@ -248,6 +316,8 @@ private:
     libevdev_uinput *m_keys = nullptr;
     QHash<QString, Pad *> m_pads;
     QSet<QString> m_seen;   // windows the d-pad has been used in
+    QList<Stroke> m_todo;   // keys still to type, one every few milliseconds
+    QTimer m_pace;
 };
 
 int main(int argc, char **argv) {
@@ -256,3 +326,4 @@ int main(int argc, char **argv) {
     Nav nav;
     return app.exec();
 }
+#include "padnav.moc"
