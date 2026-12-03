@@ -1,16 +1,20 @@
 pkgname=nos-release
-pkgver=0.6.0
+pkgver=0.7.0
 pkgrel=1
 pkgdesc='nOS identity'
 arch=(any)
 license=(MIT)
-depends=(filesystem coreutils)
-source=(os-release issue nos-release.hook)
-sha256sums=(SKIP SKIP SKIP)   # local files, shipped next to this PKGBUILD
+backup=(etc/xdg/fastfetch/config.jsonc)
+depends=(filesystem coreutils fastfetch)
+source=(os-release issue nos-release.hook logo.txt fastfetch.jsonc)
+sha256sums=(SKIP SKIP SKIP SKIP SKIP)   # local files, shipped next to this PKGBUILD
 
 package() {
   install -Dm644 os-release "$pkgdir/usr/lib/nos/os-release"
   install -Dm644 issue "$pkgdir/usr/lib/nos/issue"
   # The filesystem package owns the live copies, so put ours back each time it is installed or upgraded.
   install -Dm644 nos-release.hook "$pkgdir/usr/share/libalpm/hooks/90-nos-release.hook"
+  # The nOS logo in fastfetch (made by logo.py). Anyone's own fastfetch setup wins over this one.
+  install -Dm644 logo.txt -t "$pkgdir/usr/share/nos/fastfetch"
+  install -Dm644 fastfetch.jsonc "$pkgdir/etc/xdg/fastfetch/config.jsonc"
 }
