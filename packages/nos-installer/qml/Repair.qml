@@ -93,7 +93,7 @@ Window {
             Tool {
                 visible: !Repair.looking && Repair.found.length === 0
                 title: "No installed nOS was found"
-                line: "Is the disk with nOS on it connected? Install nOS is in the dock, for putting it on a disk."
+                line: "Is the disk with nOS on it connected? Install nOS is in the dock, for installing it on a disk."
                 glyph: "search"
                 tile: "#c9ced8"
                 action: PillButton { face: Theme.well; text: "Look again"; glyph: "loop"; onClicked: Repair.look() }
@@ -113,7 +113,7 @@ Window {
             // --- Reinstall progress, when it runs
             Tool {
                 visible: Repair.busy === "reinstall"
-                title: ({ check: "Getting ready", snapshot: "Keeping the old nOS as a snapshot", copy: "Copying nOS", settings: "Setting it up as it was", drivers: "Installing drivers", startup: "Getting it ready to start", finish: "Finishing up" })[Repair.step] ?? "Putting nOS in again"
+                title: ({ check: "Getting ready", snapshot: "Keeping the old nOS as a snapshot", copy: "Copying nOS", settings: "Setting it up as it was", drivers: "Installing drivers", startup: "Getting it ready to start", finish: "Finishing up" })[Repair.step] ?? "Installing nOS again"
                 line: "Please don't turn the computer off."
                 glyph: "download"
                 tile: "#6fd3c5"
@@ -175,7 +175,7 @@ Window {
                 line: "After installing a new graphics card: Vulkan for games, video played on the card, and NVIDIA's own driver. Nothing is changed if they are all there."
                 glyph: "desktop"
                 tile: "#a9c8ff"
-                action: PillButton { face: Theme.well; enabled: Repair.busy === ""; text: Repair.busy === "graphics" ? "Putting them in" : "Put them in"; onClicked: { Sound.play("tap"); Repair.act("graphics", win.sys.root); } }
+                action: PillButton { face: Theme.well; enabled: Repair.busy === ""; text: Repair.busy === "graphics" ? "Installing them" : "Install them"; onClicked: { Sound.play("tap"); Repair.act("graphics", win.sys.root); } }
             }
             Tool {
                 visible: !!win.sys && Repair.busy !== "reinstall"
@@ -196,7 +196,7 @@ Window {
             Tool {
                 id: again
                 visible: !!win.sys && Repair.busy !== "reinstall"
-                title: "Put nOS in again"
+                title: "Install nOS again"
                 line: "When nothing else helps. nOS is installed fresh from Recovery. Everyone's files, accounts, passwords, Wi-Fi and apps from the Market stay, and the old nOS is kept as a snapshot. Programs added in the terminal need to be added again."
                 glyph: "download"
                 tile: "#ff9d8d"
@@ -207,14 +207,14 @@ Window {
                     lift: 1
                     enabled: Repair.busy === ""
                     property real full: 0
-                    Accessible.name: "Hold to put nOS in again"
+                    Accessible.name: "Hold to install nOS again"
                     Rectangle {
                         anchors.fill: parent
                         radius: Theme.r
                         color: Theme.well
                         clip: true
                         Rectangle { width: parent.width * hold.full; height: parent.height; radius: Theme.r; color: "#ff9d8d" }
-                        Label { anchors.centerIn: parent; text: hold.full > 0 ? "Keep holding..." : "Hold to put nOS in again"; font.weight: Font.Black }
+                        Label { anchors.centerIn: parent; text: hold.full > 0 ? "Keep holding..." : "Hold to install nOS again"; font.weight: Font.Black }
                     }
                     MouseArea { anchors.fill: parent; enabled: hold.enabled; onPressed: fill.start(); onReleased: { fill.stop(); hold.full = 0; } onCanceled: { fill.stop(); hold.full = 0; } }
                     NumberAnimation { id: fill; target: hold; property: "full"; from: 0; to: 1; duration: 2000; onFinished: { hold.full = 0; Sound.play("open"); Repair.act("reinstall", win.sys.root); } }

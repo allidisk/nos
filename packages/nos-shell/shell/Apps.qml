@@ -32,7 +32,7 @@ Singleton {
         "org.nos.SmartUpdate": { name: "nOS Smart Update", text: "Keep nOS up to date", glyph: "loop", color: "#ffd25e" },
         "org.nos.Backup": { name: "nOS Backup", text: "Copies of everyone's files", glyph: "drive", color: "#b9e28a" },
         "org.nos.Repair": { name: "nOS Repair", text: "For when nOS acts up", glyph: "gear", color: "#ffa9bd" },
-        "org.nos.Installer": { name: "Install nOS", text: "Put nOS on this computer", glyph: "download", color: "#6fd3c5" },
+        "org.nos.Installer": { name: "Install nOS", text: "Install nOS on this computer", glyph: "download", color: "#6fd3c5" },
         "firefox": { name: "Firefox", text: "The web", glyph: "fox", color: "#a9c8ff" }
     })
     // Helpers and developer tools that come along with other packages.

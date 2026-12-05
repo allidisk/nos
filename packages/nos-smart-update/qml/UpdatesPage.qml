@@ -174,7 +174,7 @@ Flickable {
             tile: "#a9c8ff"
             title: "Graphics"
             line: missing ? "Some of the " + lack.map(m => who[m]).join(" and ") + " drivers aren't in yet: " + (lack.includes("nvidia") ? "NVIDIA's own driver, " : "") + "Vulkan for games, and video played on the card." : "Drivers come with the updates above, matched to the kernel."
-            action: PillButton { visible: gfx.missing; strong: true; enabled: System.busy === "" && !page.running; text: System.busy === "graphics" ? "Putting them in" : "Put them in"; glyph: "download"; onClicked: { Sound.play("tap"); System.act("graphics"); } }
+            action: PillButton { visible: gfx.missing; strong: true; enabled: System.busy === "" && !page.running; text: System.busy === "graphics" ? "Installing them" : "Install them"; glyph: "download"; onClicked: { Sound.play("tap"); System.act("graphics"); } }
             Repeater {
                 model: page.f.cards ?? []
                 Item {

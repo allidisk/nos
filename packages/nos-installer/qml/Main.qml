@@ -82,7 +82,7 @@ Window {
             visible: win.page === "hello"
             width: parent.width
             spacing: 18
-            Title { text: "Let's put nOS on this computer." }
+            Title { text: "Let's install nOS on this computer." }
             Words { text: "You choose where it goes, and nothing is written until the very end. If this computer also has Windows, Windows is left alone and you can pick either one when it starts, unless you choose to replace it." }
             Words { text: "It takes about ten minutes. It does not need the internet. Keep a laptop plugged in." }
             Rectangle {
