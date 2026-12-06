@@ -1,0 +1,9 @@
+# Printing starts when something is printed (cups.socket); Avahi listens for printers on the network.
+post_install() {
+  systemctl enable cups.socket avahi-daemon.service >/dev/null 2>&1 || true
+  if [ -d /run/systemd/system ]; then
+    systemctl try-restart systemd-resolved.service >/dev/null 2>&1 || true
+    systemctl start avahi-daemon.service cups.socket >/dev/null 2>&1 || true
+  fi
+}
+post_upgrade() { post_install; }

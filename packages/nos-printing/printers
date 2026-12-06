@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+"""Sets up printers that need a driver: older USB printers, and network printers that don't speak IPP.
+Everything else shows up and prints by itself, through CUPS. Runs as root, through pkexec, from Settings.
+
+  printers scan                  looks for printers that need setting up; writes /run/nos/printers.json
+  printers add URI DRIVER LABEL  adds one, from the last scan
+  printers remove NAME           removes one this added
+  printers resume NAME           starts a stopped printer again
+"""
+import json, os, re, subprocess, sys, time
+
+STATE = "/run/nos/printers.json"
+ADDED = "/etc/nos/printers-added"
+ENV = dict(os.environ, LANG="C", LC_ALL="C")
+
+
+def run(*cmd, timeout=40):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, env=ENV, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
+def write(state):
+    os.makedirs(os.path.dirname(STATE), exist_ok=True)
+    tmp = STATE + ".new"
+    with open(tmp, "w") as f:
+        json.dump(state, f)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, STATE)
+
+
+def read():
+    try:
+        with open(STATE) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def added():
+    try:
+        with open(ADDED) as f:
+            return [l.strip() for l in f if l.strip()]
+    except OSError:
+        return []
+
+
+def devices():
+    """What CUPS can see, from lpinfo -l -v: one dict per device."""
+    r = run("lpinfo", "-l", "-v", "--timeout", "8")
+    out, cur = [], None
+    for line in (r.stdout if r else "").splitlines():
+        m = re.match(r"^Device: uri = (.+)$", line)
+        if m:
+            cur = {"uri": m.group(1).strip()}
+            out.append(cur)
+        elif cur is not None:
+            m = re.match(r"^\s+([a-z-]+) = ?(.*)$", line)
+            if m:
+                cur[m.group(1)] = m.group(2).strip()
+    return out
+
+
+def driver(dev):
+    """The best driver installed for a device: (driver name, description), or None."""
+    tries = []
+    if dev.get("device-id"):
+        tries.append(("--device-id", dev["device-id"]))
+    if dev.get("make-and-model") and dev["make-and-model"] != "Unknown":
+        tries.append(("--make-and-model", dev["make-and-model"]))
+    for flag, value in tries:
+        r = run("lpinfo", flag, value, "-m")
+        found = []
+        for line in (r.stdout if r else "").splitlines():
+            name, _, desc = line.partition(" ")
+            if name and name not in ("raw", "everywhere") and not name.startswith("driverless"):
+                found.append((name, desc.strip()))
+        if found:
+            # Gutenprint offers a simple and an expert version of each; the simple one is enough.
+            found.sort(key=lambda d: (0 if "simple" in d[0] else 1 if "expert" not in d[0] else 2))
+            return found[0]
+    return None
+
+
+def norm(s):
+    return re.sub(r"[^a-z0-9]", "", (s or "").lower())
+
+
+def scan():
+    write({"scanning": True, "found": read().get("found", []), "added": added()})
+    devs = devices()
+    # Printers that show up by themselves: IPP on the network, and USB printers that ipp-usb shares as IPP.
+    shared = [norm(d.get("make-and-model") or d.get("info")) for d in devs
+              if (d["uri"].startswith("dnssd://") and "._ipp" in d["uri"]) or re.match(r"^ipps?://", d["uri"])]
+    found = []
+    for d in devs:
+        uri = d["uri"]
+        usb = uri.startswith("usb://")
+        other = uri.startswith("dnssd://") and ("._pdl-datastream" in uri or "._printer" in uri)
+        if not (usb or other):
+            continue
+        model = d.get("make-and-model") or d.get("info") or "Printer"
+        if norm(model) and any(norm(model) in s or s in norm(model) for s in shared if s):
+            continue
+        best = driver(d)
+        found.append({"uri": uri, "label": d.get("info") or model, "model": model,
+                      "driver": best[0] if best else "", "driverName": best[1] if best else ""})
+    write({"scanning": False, "found": found, "added": added(), "at": int(time.time())})
+
+
+def name_for(label):
+    base = re.sub(r"[^A-Za-z0-9_-]+", "_", label).strip("_")[:100] or "Printer"
+    r = run("lpstat", "-p")
+    have = set(re.findall(r"^printer (\S+)", r.stdout if r else "", re.M))
+    name, n = base, 2
+    while name in have:
+        name, n = f"{base}_{n}", n + 1
+    return name
+
+
+def add(uri, drv, label):
+    known = [f for f in read().get("found", []) if f["uri"] == uri and f["driver"] == drv]
+    if not known or not drv:
+        sys.exit("That printer wasn't in the last look.")
+    name = name_for(label)
+    r = run("lpadmin", "-p", name, "-E", "-v", uri, "-m", drv, "-D", label, "-o", "printer-is-shared=false")
+    if not r or r.returncode != 0:
+        sys.exit("It couldn't be added.")
+    os.makedirs(os.path.dirname(ADDED), exist_ok=True)
+    with open(ADDED, "a") as f:
+        f.write(name + "\n")
+    st = read()
+    st["found"] = [f for f in st.get("found", []) if f["uri"] != uri]
+    st["added"] = added()
+    write(st)
+
+
+def remove(name):
+    if name not in added():
+        sys.exit("Only printers added here can be removed.")
+    run("lpadmin", "-x", name)
+    with open(ADDED, "w") as f:
+        f.writelines(n + "\n" for n in added() if n != name)
+    st = read()
+    st["added"] = added()
+    write(st)
+
+
+def resume(name):
+    r = run("lpstat", "-p", name)
+    if not r or r.returncode != 0:
+        sys.exit("No such printer.")
+    run("cupsenable", "--release", name)
+    run("cupsaccept", name)
+
+
+def main(argv):
+    if len(argv) == 2 and argv[1] == "scan":
+        scan()
+    elif len(argv) == 5 and argv[1] == "add":
+        add(argv[2], argv[3], argv[4])
+    elif len(argv) == 3 and argv[1] == "remove":
+        remove(argv[2])
+    elif len(argv) == 3 and argv[1] == "resume":
+        resume(argv[2])
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main(sys.argv)

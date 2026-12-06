@@ -61,6 +61,13 @@ Window {
         const p = here.paper;
         picker.saveFile(p.folder || String(Shelf.setting("folder", "")), p.name, "Save as", p.path ? "" : "txt");
     }
+    // Plain text keeps its lines and spaces on paper; code is in even letters, as on screen.
+    function printIt() {
+        if (!here) return;
+        const t = here.edit.text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        const face = here.paper.code || typewriter ? "font-family: monospace; font-size: 10pt;" : "";
+        printer.printText("<div style=\"white-space: pre-wrap; " + face + "\">" + t + "</div>", here.paper.name);
+    }
     function open() { picker.openFile(here?.paper.folder || String(Shelf.setting("folder", "")), "Open"); }
     // Asks about each unsaved page in turn.
     function leave() {
@@ -90,6 +97,7 @@ Window {
     Cut { sequences: ["Ctrl+N", "Ctrl+T"]; onActivated: { win.add(); Sound.play("open"); } }
     Cut { sequence: "Ctrl+O"; onActivated: win.open() }
     Cut { sequence: "Ctrl+S"; onActivated: win.save() }
+    Cut { sequence: "Ctrl+P"; onActivated: win.printIt() }
     Cut { sequence: "Ctrl+Shift+S"; onActivated: win.saveAs() }
     Cut { sequence: "Ctrl+W"; onActivated: win.closeTab(win.current) }
     Cut { sequence: "Ctrl+F"; onActivated: finder.open(false) }
@@ -152,7 +160,7 @@ Window {
                 label: "More"
                 onClicked: {
                     const p = mapToItem(menu, width, height + 6);
-                    menu.open(p.x - 270, p.y, [["doc", "Save as", () => win.saveAs()], ["rename", "Find and replace", () => finder.open(true)], ["list", "Go to a line", () => finder.openLine()], ["code", "Kind of text", () => langs.open()], null,
+                    menu.open(p.x - 270, p.y, [["doc", "Save as", () => win.saveAs()], ["print", "Print", () => win.printIt()], ["rename", "Find and replace", () => finder.open(true)], ["list", "Go to a line", () => finder.openLine()], ["code", "Kind of text", () => langs.open()], null,
                         [win.wrap ? "check" : "minus", "Wrap long lines", () => win.wrap = !win.wrap], [win.lines ? "check" : "minus", "Line numbers", () => win.lines = !win.lines],
                         [win.typewriter ? "check" : "minus", "Always even letters", () => win.typewriter = !win.typewriter], null,
                         ["plus", "Bigger", () => win.size = Math.min(40, win.size + 2)], ["minus", "Smaller", () => win.size = Math.max(9, win.size - 2)]]);
@@ -203,6 +211,7 @@ Window {
     }
     DropArea { anchors.fill: parent; keys: ["text/uri-list"]; onDropped: d => { if (!d.hasUrls) return; for (const u of d.urls) { const p = Shelf.local(u); if (p) win.openPath(p); } } }
     Toast { id: toast; lift: 54 }
+    PrintSheet { id: printer; onFinished: (ok, message) => toast.say(message); onVisibleChanged: if (!visible) win.here?.edit.forceActiveFocus() }
     CardMenu { id: menu; onClosed: win.here?.take() }
     FileSheet {
         id: picker

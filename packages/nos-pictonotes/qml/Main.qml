@@ -152,6 +152,7 @@ Window {
             Row {
                 anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
                 spacing: 8
+                GlyphButton { glyph: "print"; label: "Print"; onClicked: printer.printItem(card, "Pictonote") }
                 GlyphButton { glyph: "picture"; label: "Save as a picture"; onClicked: card.grabToImage(r => { const p = Notes.pictureName(win.open); if (r.saveToFile(p)) { Sound.play("tap"); toast.say("Saved in Pictures, in Pictonotes"); } else { Sound.play("oops"); toast.say("It couldn't be saved."); } }) }
                 GlyphButton {
                     glyph: "trash"
@@ -270,4 +271,5 @@ Window {
     }
 
     Toast { id: toast }
+    PrintSheet { id: printer; onFinished: (ok, message) => toast.say(message) }
 }

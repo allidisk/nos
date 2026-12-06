@@ -32,6 +32,10 @@ Window {
         Sound.play("tap");
         if (next) next(); else toast.say("Saved");
     }
+    function printIt() {
+        const f = Printers.scratch("png");
+        if (sheet.copyTo(f)) printer.printFile(f, sheet.path ? sheet.name : "Drawing", true); else { Sound.play("oops"); toast.say("It couldn't be sent to the printer."); }
+    }
     function saveAs(next) { then = next ?? null; picker.saveFile(sheet.pictures(), sheet.suggestedName(), "Save drawing", "png"); }
     function openPath(path) {
         const wrong = sheet.open(path);
@@ -49,6 +53,7 @@ Window {
     Cut { sequence: "Ctrl+N"; onActivated: win.fresh() }
     Cut { sequence: "Ctrl+O"; onActivated: win.open() }
     Cut { sequence: "Ctrl+S"; onActivated: win.save() }
+    Cut { sequence: "Ctrl+P"; onActivated: win.printIt() }
     Cut { sequence: "Ctrl+Shift+S"; onActivated: win.saveAs() }
     Cut { sequence: "]"; onActivated: sheet.size = sheet.size + Math.max(1, Math.round(sheet.size / 5)) }
     Cut { sequence: "["; onActivated: sheet.size = sheet.size - Math.max(1, Math.round(sheet.size / 5)) }
@@ -85,6 +90,7 @@ Window {
             spacing: 8
             GlyphButton { glyph: "plus"; label: "New drawing"; onClicked: win.fresh() }
             GlyphButton { glyph: "files"; label: "Open a picture"; onClicked: win.open() }
+            GlyphButton { glyph: "print"; label: "Print"; onClicked: win.printIt() }
             PillButton { glyph: "download"; text: "Save"; strong: sheet.modified; onClicked: win.save() }
         }
     }
@@ -215,4 +221,5 @@ Window {
     }
 
     Toast { id: toast }
+    PrintSheet { id: printer; onFinished: (ok, message) => toast.say(message) }
 }

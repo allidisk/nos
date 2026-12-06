@@ -41,6 +41,7 @@ public:
     Q_INVOKABLE void fresh();                          // a clean page
     Q_INVOKABLE QString open(const QString &path);     // empty, or what went wrong
     Q_INVOKABLE QString save(const QString &path);     // the same
+    Q_INVOKABLE bool copyTo(const QString &path) const { return m_img.save(path, "png"); }   // for printing; the drawing stays as it is
     Q_INVOKABLE QString suggestedName() const;
     Q_INVOKABLE QString pictures() const;              // where drawings go by default
     Q_INVOKABLE bool recover();                        // the drawing from last time, if any

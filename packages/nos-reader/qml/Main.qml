@@ -43,6 +43,8 @@ Window {
     Connections { target: Book; function onReloaded() { sheets.settle(); toast.say("The document has changed, so it was read again."); } }
     component Cut: Shortcut { enabled: !picker.visible && !Book.locked }
     Cut { sequence: "Ctrl+O"; onActivated: picker.openFile(Book.folder, "Open") }
+    Cut { sequence: "Ctrl+P"; onActivated: win.printIt() }
+    function printIt() { if (Book.open) printer.printFile(Book.path, Book.name, false); else Sound.play("wall"); }
     Cut { sequence: "Ctrl+F"; onActivated: win.find() }
     Cut { sequence: "F3"; onActivated: sheets.hit(1) }
     Cut { sequence: "Shift+F3"; onActivated: sheets.hit(-1) }
@@ -99,7 +101,7 @@ Window {
                 label: "More"
                 onClicked: {
                     const p = mapToItem(menu, width, height + 6);
-                    menu.open(p.x - 270, p.y, [["full", "Full screen", () => win.setFull(true)], [sheets.fit === "width" ? "check" : "minus", "As wide as the window", () => sheets.setFit("width")],
+                    menu.open(p.x - 270, p.y, [["print", "Print", () => win.printIt()], ["full", "Full screen", () => win.setFull(true)], [sheets.fit === "width" ? "check" : "minus", "As wide as the window", () => sheets.setFit("width")],
                         [sheets.fit === "page" ? "check" : "minus", "Whole pages", () => sheets.setFit("page")], ["doc", "Real size", () => sheets.setZoom(96 / 72)], ["turn", "Turn", () => sheets.turn()], null,
                         ["copy", "Copy what is chosen", () => sheets.copy()], ["words", "Choose everything", () => sheets.chooseAll()]]);
                 }
@@ -208,6 +210,7 @@ Window {
     }
     DropArea { anchors.fill: parent; keys: ["text/uri-list"]; onDropped: d => { if (d.hasUrls) { const p = Book.local(d.urls[0]); if (p) win.openPath(p); } } }
     Toast { id: toast }
+    PrintSheet { id: printer; onFinished: (ok, message) => toast.say(message); onVisibleChanged: if (!visible && Book.open) sheets.take() }
     CardMenu { id: menu; onClosed: sheets.take() }
     FileSheet { id: picker; endings: ["pdf"]; onPicked: p => win.openPath(p); onClosed: if (Book.open) sheets.take() }
 }

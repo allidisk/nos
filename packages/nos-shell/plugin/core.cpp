@@ -2,6 +2,7 @@
 #include <QFile>
 #include "chime.h"
 #include "folder.h"
+#include "printers.h"
 #include "reel.h"
 #include "users.h"
 #include <QBuffer>
@@ -192,6 +193,7 @@ public:
         qmlRegisterSingletonType<Users>(uri, 1, 0, "Users", [](QQmlEngine *, QJSEngine *) -> QObject * { return new Users; });
         qmlRegisterSingletonType<Chime>(uri, 1, 0, "Chime", [](QQmlEngine *, QJSEngine *) -> QObject * { return new Chime; });   // only where QML asks for it
         qmlRegisterType<Folder>(uri, 1, 0, "Folder");
+        qmlRegisterSingletonType<Printers>(uri, 1, 0, "Printers", [](QQmlEngine *, QJSEngine *) -> QObject * { return new Printers; });
         qmlRegisterSingletonType<Reel>(uri, 1, 0, "Reel", [](QQmlEngine *, QJSEngine *) -> QObject * { return new Reel; });
         qmlRegisterSingletonType<Sound>(uri, 1, 0, "Sound", [](QQmlEngine *, QJSEngine *) -> QObject * { return new Sound; });
     }

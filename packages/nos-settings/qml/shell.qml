@@ -23,6 +23,7 @@ ShellRoot {
         { id: "sound", name: "Sound", glyph: "sound", color: "#ffa9bd", file: "PageSound.qml" },
         { id: "network", name: "Network", glyph: "wifi", color: "#6fd3c5", file: "PageNetwork.qml" },
         { id: "bluetooth", name: "Bluetooth", glyph: "nearby", color: "#9fc4ff", file: "PageBluetooth.qml" },
+        { id: "printers", name: "Printers", glyph: "print", color: "#ffd9a0", file: "PagePrinters.qml" },
         { id: "lights", name: "Lights", glyph: "light", color: "#8fe3d8", file: "PageLights.qml" },
         { id: "input", name: "Keyboard and mouse", glyph: "rename", color: "#ffbf9b", file: "PageInput.qml" },
         { id: "time", name: "Time", glyph: "clock", color: "#b9e28a", file: "PageTime.qml" },

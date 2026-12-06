@@ -9,7 +9,7 @@ find_package(KF6GlobalAccel REQUIRED)
 find_package(PlasmaWaylandProtocols REQUIRED)
 
 # Nos.Core is loaded by the shell and by KWin (window frames), so it must not touch Wayland.
-add_library(noscore MODULE core.cpp users.h chime.h reel.h folder.h)
+add_library(noscore MODULE core.cpp users.h chime.h reel.h folder.h printers.h)
 target_link_libraries(noscore PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::DBus)
 install(TARGETS noscore DESTINATION lib/qt6/qml/Nos/Core)
 

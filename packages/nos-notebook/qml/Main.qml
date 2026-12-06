@@ -41,6 +41,11 @@ Window {
     }
 
     Shortcut { sequence: "Ctrl+N"; onActivated: { page.fresh(); Sound.play("open"); } }
+    Shortcut { sequence: "Ctrl+P"; onActivated: win.printIt() }
+    function printIt() {
+        if (edit.length === 0) { Sound.play("wall"); return; }
+        printer.printText(edit.getFormattedText(0, edit.length), page.notes.find(n => n.here)?.title || "Note");
+    }
     Shortcut { sequence: "Ctrl+F"; onActivated: find.take() }
     Shortcut { sequence: "Ctrl+B"; onActivated: win.mark("bold") }
     Shortcut { sequence: "Ctrl+I"; onActivated: win.mark("italic") }
@@ -143,6 +148,7 @@ Window {
                 GlyphButton { glyph: "sort"; label: "Numbers"; on: page.list === 2; onClicked: { page.setList(2); edit.forceActiveFocus(); } }
                 GlyphButton { glyph: "check"; label: "Checklist"; on: page.list === 3; onClicked: { page.setList(3); edit.forceActiveFocus(); } }
                 Rectangle { width: 1; height: 26; color: Theme.line; anchors.verticalCenter: parent.verticalCenter }
+                GlyphButton { glyph: "print"; label: "Print"; enabled: edit.length > 0; opacity: enabled ? 1 : 0.4; onClicked: win.printIt() }
                 GlyphButton {
                     glyph: "trash"
                     label: "Put this note in the trash"
@@ -207,4 +213,5 @@ Window {
     }
 
     Toast { id: toast }
+    PrintSheet { id: printer; onFinished: (ok, message) => toast.say(message); onVisibleChanged: if (!visible) edit.forceActiveFocus() }
 }

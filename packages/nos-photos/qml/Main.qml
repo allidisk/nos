@@ -106,6 +106,7 @@ Window {
             const all = paths.every(q => Library.heart(q));
             items.push([all ? "heartfull" : "heart", all ? "Not a favorite" : "Favorite", () => paths.forEach(q => Library.setHeart(q, !all))]);
             items.push(["copy", "Copy", () => win.copied(paths)]);
+            if (one) items.push(["print", "Print", () => win.printIt(paths[0])]);
             if (one) items.push(["files", "Show in Toadstool", () => Library.showInFolder(paths[0])]);
             items.push(null, ["trash", "Move to the trash", () => { win.remove(paths); wall.clear(); }]);
             menu.open(p.x, p.y, items);
@@ -133,6 +134,7 @@ Window {
         onMenuWanted: (x, y) => menu.open(x, y, [
             ["rename", "Change", () => win.edit()],
             ["copy", "Copy", () => win.copied([win.current])],
+            ["print", "Print", () => win.printIt(win.current)],
             ["files", "Show in Toadstool", () => Library.showInFolder(win.current)],
             ["info", "About this picture", () => viewer.about = true],
             null, ["trash", "Move to the trash", () => viewer.trashWanted()]])
@@ -154,5 +156,8 @@ Window {
         onSaid: text => { Sound.play("oops"); toast.say(text); }
     }
     Toast { id: toast; lift: win.page === "view" ? 106 : 26 }
+    PrintSheet { id: printer; onFinished: (ok, message) => toast.say(message) }
+    Shortcut { sequence: "Ctrl+P"; enabled: win.page === "view" && !printer.visible; onActivated: win.printIt(win.current) }
+    function printIt(path) { if (path) printer.printFile(path, path.replace(/^.*\//, ""), true); }
     CardMenu { id: menu; onClosed: if (win.page === "wall") wall.take(); else if (win.page === "view") viewer.take() }
 }

@@ -18,3 +18,4 @@ CardMenu 1.0 CardMenu.qml
 Toast 1.0 Toast.qml
 RingCard 1.0 RingCard.qml
 FileSheet 1.0 FileSheet.qml
+PrintSheet 1.0 PrintSheet.qml

@@ -1,0 +1,15 @@
+pkgname=nos-printing
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Printing for nOS: printers on the network and USB, and drivers for older ones'
+arch=(any)
+license=(MIT)
+depends=(cups cups-filters ghostscript avahi ipp-usb gutenprint polkit python)
+install=nos-printing.install
+
+package() {
+  install -Dm755 "$startdir/printers" -t "$pkgdir/usr/lib/nos"
+  install -Dm644 "$startdir/org.nos.printers.policy" -t "$pkgdir/usr/share/polkit-1/actions"
+  # Avahi finds printers; systemd-resolved must not answer on the same port.
+  install -Dm644 "$startdir/nos-avahi.conf" "$pkgdir/usr/lib/systemd/resolved.conf.d/nos-avahi.conf"
+}
