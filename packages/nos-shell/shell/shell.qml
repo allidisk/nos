@@ -59,6 +59,8 @@ ShellRoot {
         target: Hotkeys
         function onHome() { Ui.toggleHome(); }
         function onQuick() { Ui.toggleQuick(); }
+        // Help keeps one window: the new start hands it the guide, and the shell brings it forward (KWin would not let Help do that itself).
+        function onHelp() { Quickshell.execDetached(["nos-help", "--for", root.front?.appId ?? ""]); Apps.windowsOf("org.nos.Help")[0]?.activate(); }
         function onCalculator() { Quickshell.execDetached(["nos-calculator"]); }
         function onCapture() { Quickshell.execDetached(["nos-capture", "--pick"]); }
         function onCaptureScreen() { Quickshell.execDetached(["nos-capture", "--screen"]); }

@@ -32,6 +32,7 @@ Singleton {
         "org.nos.SmartUpdate": { name: "nOS Smart Update", text: "Keep nOS up to date", glyph: "loop", color: "#ffd25e" },
         "org.nos.Backup": { name: "nOS Backup", text: "Copies of everyone's files", glyph: "drive", color: "#b9e28a" },
         "org.nos.Repair": { name: "nOS Repair", text: "For when nOS acts up", glyph: "gear", color: "#ffa9bd" },
+        "org.nos.Help": { name: "nOS Help", text: "How things work in nOS", glyph: "info", color: "#ffd25e" },
         "org.nos.Installer": { name: "Install nOS", text: "Install nOS on this computer", glyph: "download", color: "#6fd3c5" },
         "firefox": { name: "Firefox", text: "The web", glyph: "fox", color: "#a9c8ff" }
     })
@@ -63,6 +64,8 @@ Singleton {
     function launch(id) {
         const e = entry(id);
         if (!e) return;
+        // Help keeps one window, so bring it forward rather than start it again.
+        if (id === "org.nos.Help" && windowsOf(id).length) { windowsOf(id)[0].activate(); return; }
         launching(id);
         Sfx.play("open");
         if (e.runInTerminal) Quickshell.execDetached(["tinker", "-e"].concat(Array.from(e.command)));
