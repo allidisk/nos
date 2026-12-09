@@ -23,6 +23,7 @@ Column {
             Row { spacing: 10; Repeater { model: 4; Pick { id: f; required property int index; on: Settings.avatarFace === index; Accessible.name: "Face " + (index + 1); onClicked: { Settings.avatarFace = index; Sound.play("tap"); } Avatar { anchors.centerIn: parent; width: 40; height: 40; face: f.index; picture: "" } } } }
             Row { spacing: 10; Repeater { model: 6; Pick { id: c; required property int index; on: Settings.avatarColor === index; Accessible.name: "Color " + (index + 1); onClicked: { Settings.avatarColor = index; Sound.play("tap"); } Avatar { anchors.centerIn: parent; width: 40; height: 40; skin: c.index; picture: "" } } } }
             SwitchRow { width: 360; text: "Use my Uling"; hint: "Your Uling from Uling Studio, instead of the shape face."; on: Settings.avatarUling; onToggled: v => Settings.avatarUling = v }
+            SwitchRow { width: 360; text: "Uling on my desktop"; hint: "Your Uling stands above the dock and does small things now and then."; on: Settings.buddy; onToggled: v => Settings.buddy = v }
         }
     }
     Section {

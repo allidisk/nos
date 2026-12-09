@@ -1,3 +1,4 @@
+import QtCore
 import QtQuick
 import Nos.Core
 import Nos.Ulings
@@ -46,6 +47,20 @@ Window {
     }
     onClosing: saveNow()
     Shortcut { sequences: ["Ctrl+N"]; onActivated: win.make() }
+
+    // Standing still, out of sight: what "Save as 3D model" writes out.
+    UlingView { id: posed; width: 64; height: 64; still: true; turnable: false; uling: win.cur }
+    function exportNow() {
+        const docs = String(StandardPaths.writableLocation(StandardPaths.DocumentsLocation)).replace(/^file:\/\//, "");
+        const name = (win.cur.name || "Uling").replace(/[\/\\:*?"<>|]/g, "").trim() || "Uling";
+        if (Ulings.exportModel(posed.figure, docs + "/Ulings/" + name + ".glb")) {
+            Sound.play("open");
+            toast.say("Saved " + name + ".glb in Documents, Ulings.", "Show", () => Qt.openUrlExternally("file://" + docs + "/Ulings"));
+        } else {
+            Sound.play("oops");
+            toast.say("That did not work.");
+        }
+    }
 
     // The picture of each Uling: drawn from the front, still, out of sight under the side panel.
     UlingView {
@@ -221,12 +236,25 @@ Window {
             onClicked: { win.saveNow(); Ulings.setMe(win.id); Settings.avatarRev = Settings.avatarRev + 1; Sound.play("open"); toast.say((win.cur.name || "This Uling") + " is you now.", Settings.avatarUling ? "" : "Use as my picture", () => Settings.avatarUling = true); }
         }
         PillButton {
+            x: 24; y: 70; z: 2
+            text: "Save as 3D model"
+            onClicked: win.exportNow()
+        }
+        PillButton {
             visible: Ulings.me === win.id
             anchors.right: parent.right; anchors.rightMargin: 24; y: 70
             z: 2
             text: "Use as my picture"
             strong: Settings.avatarUling
             onClicked: { Settings.avatarUling = !Settings.avatarUling; Sound.play("tap"); }
+        }
+        PillButton {
+            visible: Ulings.me === win.id
+            anchors.right: parent.right; anchors.rightMargin: 24; y: 118
+            z: 2
+            text: "On my desktop"
+            strong: Settings.buddy
+            onClicked: { Settings.buddy = !Settings.buddy; Sound.play("tap"); }
         }
         UlingView {
             id: big

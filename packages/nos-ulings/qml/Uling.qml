@@ -46,11 +46,11 @@ Node {
     readonly property real mid: legH - bottomCut
     readonly property real topY: mid + h / 2
     // The height of the body's top surface a share of the half width out from the middle (0 the middle, 1 the edge).
-    function surface(out) { root.shape; return mid + shapeGeo.topAt(out) * h / 2; }
+    function surface(out) { root.shape; shapeGeo.aspect; return mid + shapeGeo.topAt(out) * h / 2; }
     // Where a piece of a given width (as a share of the half width) sits on the top: its base is set by the
     // surface under its outer edge, so on a sloping top it sinks in instead of hanging off.
     function seat(out, half) { return surface(Math.min(0.98, out + half * 0.5)) - (1 - shape[0]) * 4; }
-    function halfWidth(y) { root.shape; return shapeGeo.widthAt((y - mid) / (h / 2)) * w / 2; }
+    function halfWidth(y) { root.shape; shapeGeo.aspect; return shapeGeo.widthAt((y - mid) / (h / 2)) * w / 2; }
 
     // How far each top piece and hat sinks into the body, tuned piece by piece from renders.
     // Pieces in pairs sit closer together on pointed tops.
@@ -323,12 +323,24 @@ Node {
         // ---------- round the middle
         Node {
             id: middle
-            readonly property real at: root.mid + root.h * 0.08
+            readonly property real at: root.mid - root.h * 0.17   // under the mouth, clear of the face
+            // Points spaced evenly round the body's own cross-section (round on round bodies, nearly square on
+            // blocks), a little outside it, starting at the front.
+            function beads(n) {
+                const rx = root.halfWidth(at) + 2, rz = root.halfWidth(at) * 0.86 + 2, e = 0.22 + 0.78 * root.shape[0];
+                const p = a => [rx * Math.sign(Math.sin(a)) * Math.pow(Math.abs(Math.sin(a)), e), rz * Math.sign(Math.cos(a)) * Math.pow(Math.abs(Math.cos(a)), e)];
+                const steps = 720, pts = [], len = [0];
+                for (let i = 0; i <= steps; ++i) pts.push(p(i * 2 * Math.PI / steps));
+                for (let i = 1; i <= steps; ++i) len.push(len[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+                const out = [];
+                for (let k = 0, i = 0; k < n; ++k) { const want = len[steps] * k / n; while (len[i] < want) ++i; out.push(pts[i]); }
+                return out;
+            }
             y: at
             // 1 scarf
             Node { visible: root.neck === 1
-                Part { size: Qt.vector3d(root.halfWidth(middle.at) * 2 + 6, 12, (root.halfWidth(middle.at) * 2 + 6) * 0.86); round: 0.8; color: root.wear }
-                Part { x: root.w * 0.18; y: -12; z: root.d * 0.4; eulerRotation.z: 8; size: Qt.vector3d(11, 24, 5); round: 0.6; color: root.wear } }
+                Part { size: Qt.vector3d(root.halfWidth(middle.at) * 2 + 6, 12, (root.halfWidth(middle.at) * 2 + 6) * 0.86); round: Math.min(0.8, root.shape[0]); color: root.wear }
+                Part { x: root.w * 0.18; y: -12; z: root.halfWidth(middle.at) * 0.86 + 2; eulerRotation.z: 8; size: Qt.vector3d(11, 24, 5); round: 0.6; color: root.wear } }
             // 2 bow tie
             Node { visible: root.neck === 2; z: root.halfWidth(middle.at) * 0.86
                 Part { x: -7; eulerRotation.z: 90; size: Qt.vector3d(10, 13, 5); taper: 0.6; color: root.wear }
@@ -336,10 +348,10 @@ Node {
                 Part { size: Qt.vector3d(5, 5, 5); color: Qt.darker(root.wear, 1.2) } }
             // 3 necklace of beads
             Node { visible: root.neck === 3
-                Repeater3D { model: 14
-                    Node { required property int index
-                        eulerRotation.y: index * 360 / 14
-                        Part { z: root.halfWidth(middle.at) * 0.86 + 2; size: Qt.vector3d(6, 6, 6); color: index % 2 ? root.wear : "#ffffff" } } } }
+                Repeater3D { model: middle.beads(14)
+                    Part { required property int index; required property var modelData
+                        x: modelData[0]; z: modelData[1]
+                        size: Qt.vector3d(6, 6, 6); color: index % 2 ? root.wear : "#ffffff" } } }
         }
 
         // ---------- arms

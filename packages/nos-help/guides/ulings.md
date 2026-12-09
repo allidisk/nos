@@ -39,3 +39,9 @@ The tabs on the right hold each part:
 Pick it, then **Remove**. This can't be undone.
 
 Your Ulings are kept in your home folder, in `.local/share/nos/ulings`.
+
+## 3D models and other programs
+
+- **Save as 3D model** writes the Uling to Documents, Ulings, as a `.glb` file that Blender, Godot and other 3D programs open.
+- Programs and games on nOS can show your Ulings too. Programmers will find how in `/usr/share/doc/nos-ulings/DEVELOPERS.md`.
+- **On my desktop** (or Settings, You, **Uling on my desktop**) lets your Uling stand above the dock and do small things now and then. Tap it to say hello.

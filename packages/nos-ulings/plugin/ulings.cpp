@@ -2,10 +2,17 @@
 //   UlingShape  a smooth body shape, made here (round to boxy, tapered, pointed, pinched)
 //   UlingSkin   a picture drawn from SVG and wrapped onto a shape: colors, pattern and face
 //   Ulings      the saved collection in ~/.local/share/nos/ulings (read by anyone, changed by Uling Studio)
+#include <QBuffer>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileSystemWatcher>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QMatrix4x4>
+#include <QQmlListReference>
+#include <QtQuick3D/QQuick3DObject>
+#include <functional>
 #include <QImage>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -257,6 +264,113 @@ public:
         if (f.open(QIODevice::WriteOnly)) { f.write(clean(id).toUtf8()); f.commit(); }
         load();
         publishMe();
+    }
+    // Write a Uling as a glTF binary (.glb) that game engines and 3D programs can open: every visible part with its
+    // place, color and roughness, and the body's skin (colors, pattern, face) as an embedded picture. Pass the Uling
+    // item itself (UlingView.figure), standing still. Sizes are in metres: a Uling is about 1.2 m tall.
+    Q_INVOKABLE bool exportModel(QObject *uling, const QString &file) const {
+        auto *root = qobject_cast<QQuick3DObject *>(uling);
+        if (!root) return false;
+        const QMatrix4x4 toRoot = root->property("sceneTransform").value<QMatrix4x4>().inverted();
+        QByteArray bin;
+        QJsonArray nodes, meshes, materials, accessors, views, images, textures, kids;
+        auto pad = [&bin] { while (bin.size() % 4) bin.append('\0'); };
+        auto view = [&](const QByteArray &bytes, int target) {
+            pad();
+            QJsonObject v{{"buffer", 0}, {"byteOffset", int(bin.size())}, {"byteLength", int(bytes.size())}};
+            if (target) v["target"] = target;
+            bin.append(bytes);
+            views.append(v);
+            return int(views.size() - 1);
+        };
+        std::function<void(QQuick3DObject *)> walk = [&](QQuick3DObject *o) {
+            if (o != root && !o->property("visible").toBool()) return;
+            auto *geo = qobject_cast<QQuick3DGeometry *>(o->property("geometry").value<QObject *>());
+            if (geo && geo->stride() == 8 * int(sizeof(float)) && !geo->indexData().isEmpty()) {
+                // Split the interleaved vertices (position, normal, uv) into three accessors.
+                const QByteArray vd = geo->vertexData();
+                const int count = int(vd.size() / geo->stride());
+                const float *f = reinterpret_cast<const float *>(vd.constData());
+                QByteArray pos, nor, uv;
+                QVector3D lo(1e9f, 1e9f, 1e9f), hi(-1e9f, -1e9f, -1e9f);
+                for (int i = 0; i < count; ++i) {
+                    const float *v = f + i * 8;
+                    pos.append(reinterpret_cast<const char *>(v), 12);
+                    nor.append(reinterpret_cast<const char *>(v + 3), 12);
+                    uv.append(reinterpret_cast<const char *>(v + 6), 8);
+                    for (int k = 0; k < 3; ++k) { lo[k] = qMin(lo[k], v[k]); hi[k] = qMax(hi[k], v[k]); }
+                }
+                const QByteArray id = geo->indexData();
+                const int a = int(accessors.size());
+                accessors.append(QJsonObject{{"bufferView", view(pos, 34962)}, {"componentType", 5126}, {"count", count}, {"type", "VEC3"},
+                                             {"min", QJsonArray{lo.x(), lo.y(), lo.z()}}, {"max", QJsonArray{hi.x(), hi.y(), hi.z()}}});
+                accessors.append(QJsonObject{{"bufferView", view(nor, 34962)}, {"componentType", 5126}, {"count", count}, {"type", "VEC3"}});
+                accessors.append(QJsonObject{{"bufferView", view(uv, 34962)}, {"componentType", 5126}, {"count", count}, {"type", "VEC2"}});
+                accessors.append(QJsonObject{{"bufferView", view(id, 34963)}, {"componentType", 5125}, {"count", int(id.size() / 4)}, {"type", "SCALAR"}});
+
+                // The material: its color, or the drawn skin.
+                QJsonObject pbr{{"metallicFactor", 0.0}};
+                QQmlListReference mats(o, "materials");
+                QObject *m = mats.isValid() && mats.count() > 0 ? mats.at(0) : nullptr;
+                if (m) {
+                    const QColor c = m->property("baseColor").value<QColor>();
+                    pbr["baseColorFactor"] = QJsonArray{c.redF(), c.greenF(), c.blueF(), c.alphaF()};
+                    pbr["roughnessFactor"] = m->property("roughness").toDouble();
+                    QObject *tex = m->property("baseColorMap").value<QObject *>();
+                    auto *td = tex ? qobject_cast<QQuick3DTextureData *>(tex->property("textureData").value<QObject *>()) : nullptr;
+                    if (td && td->format() == QQuick3DTextureData::RGBA8 && !td->textureData().isEmpty()) {
+                        // The rows are stored bottom first, as Qt Quick 3D reads them; glTF reads its pictures top first and
+                        // its texture coordinates from the top, so the two flips cancel and the coordinates stay as they are.
+                        const QByteArray px = td->textureData();
+                        const QImage img(reinterpret_cast<const uchar *>(px.constData()), td->size().width(), td->size().height(), QImage::Format_RGBA8888);
+                        QByteArray png;
+                        QBuffer b(&png);
+                        b.open(QIODevice::WriteOnly);
+                        img.save(&b, "PNG");
+                        images.append(QJsonObject{{"bufferView", view(png, 0)}, {"mimeType", "image/png"}});
+                        textures.append(QJsonObject{{"source", int(images.size() - 1)}});
+                        pbr["baseColorTexture"] = QJsonObject{{"index", int(textures.size() - 1)}};
+                        pbr["baseColorFactor"] = QJsonArray{1, 1, 1, 1};
+                    }
+                }
+                materials.append(QJsonObject{{"pbrMetallicRoughness", pbr}});
+                QJsonObject prim;
+                prim["attributes"] = QJsonObject{{"POSITION", a}, {"NORMAL", a + 1}, {"TEXCOORD_0", a + 2}};
+                prim["indices"] = a + 3;
+                prim["material"] = int(materials.size() - 1);
+                QJsonObject mesh;
+                mesh["primitives"] = QJsonArray{prim};
+                meshes.append(mesh);
+                const QMatrix4x4 t = toRoot * o->property("sceneTransform").value<QMatrix4x4>();
+                QJsonArray mx;
+                for (int i = 0; i < 16; ++i) mx.append(double(t.constData()[i]));  // column by column, as glTF wants
+                nodes.append(QJsonObject{{"mesh", int(meshes.size() - 1)}, {"matrix", mx}});
+                kids.append(int(nodes.size() - 1));
+            }
+            for (QQuick3DObject *c : o->childItems()) walk(c);
+        };
+        walk(root);
+        if (meshes.isEmpty()) return false;
+        // One node on top holds the rest, turning centimetres into metres.
+        nodes.append(QJsonObject{{"name", root->property("uling").toMap().value("name").toString()}, {"scale", QJsonArray{0.01, 0.01, 0.01}}, {"children", kids}});
+        pad();
+        QJsonObject gltf{{"asset", QJsonObject{{"version", "2.0"}, {"generator", "nOS Ulings"}}},
+                         {"scene", 0}, {"scenes", QJsonArray{QJsonObject{{"nodes", QJsonArray{int(nodes.size() - 1)}}}}},
+                         {"nodes", nodes}, {"meshes", meshes}, {"materials", materials}, {"accessors", accessors},
+                         {"bufferViews", views}, {"buffers", QJsonArray{QJsonObject{{"byteLength", int(bin.size())}}}}};
+        if (!images.isEmpty()) { gltf["images"] = images; gltf["textures"] = textures; }
+        QByteArray json = QJsonDocument(gltf).toJson(QJsonDocument::Compact);
+        while (json.size() % 4) json.append(' ');
+        auto u32 = [](QByteArray &to, quint32 v) { for (int i = 0; i < 4; ++i) to.append(char((v >> (8 * i)) & 0xff)); };
+        QByteArray glb;
+        u32(glb, 0x46546C67); u32(glb, 2); u32(glb, quint32(12 + 8 + json.size() + 8 + bin.size()));
+        u32(glb, quint32(json.size())); u32(glb, 0x4E4F534A); glb.append(json);
+        u32(glb, quint32(bin.size())); u32(glb, 0x004E4942); glb.append(bin);
+        QDir().mkpath(QFileInfo(file).absolutePath());
+        QSaveFile out(file);
+        if (!out.open(QIODevice::WriteOnly)) return false;
+        out.write(glb);
+        return out.commit();
     }
     // After Uling Studio saves a new picture of a Uling.
     Q_INVOKABLE void pictureSaved(const QString &id) { if (id == m_me) publishMe(); ++m_rev; Q_EMIT changed(); }

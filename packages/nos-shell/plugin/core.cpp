@@ -39,6 +39,7 @@ class Settings : public QObject {
     Q_PROPERTY(bool avatarUling READ avatarUling WRITE setAvatarUling NOTIFY changed)   // show my Uling (Uling Studio) instead of the shape face
     Q_PROPERTY(int avatarRev READ avatarRev WRITE setAvatarRev NOTIFY changed)          // Uling Studio bumps it when my Uling's picture changes
     Q_PROPERTY(QString avatarPicture READ avatarPicture NOTIFY changed)
+    Q_PROPERTY(bool buddy READ buddy WRITE setBuddy NOTIFY changed)     // my Uling lives on the desktop, above the dock
     Q_PROPERTY(bool tracking READ tracking WRITE setTracking NOTIFY changed)
 public:
     explicit Settings(QObject *parent = nullptr) : QObject(parent) {
@@ -125,6 +126,7 @@ public:
     int avatarColor() const { return m_store->value("avatar/color", 0).toInt(); }
     int avatarFace() const { return m_store->value("avatar/face", 0).toInt(); }
     bool avatarUling() const { return m_store->value("avatar/uling", false).toBool(); }
+    bool buddy() const { return m_store->value("buddy", false).toBool(); }
     int avatarRev() const { return m_store->value("avatar/rev", 0).toInt(); }
     QString avatarPicture() const { avatarRev(); return avatarUling() ? profiles::picture(getuid()) : QString(); }
     bool welcomed() const { return m_store->value("welcomed", false).toBool(); }
@@ -133,6 +135,7 @@ public:
     void setAvatarColor(int v) { put("avatar/color", v); }
     void setAvatarFace(int v) { put("avatar/face", v); }
     void setAvatarUling(bool v) { put("avatar/uling", v); }
+    void setBuddy(bool v) { put("buddy", v); }
     void setAvatarRev(int v) { put("avatar/rev", v); }
     void setDuo(int v) { put("duo", v); }
     void setDark(bool v) { put("dark", v); }

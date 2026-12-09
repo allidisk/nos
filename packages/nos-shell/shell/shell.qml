@@ -19,6 +19,7 @@ ShellRoot {
         }
     }
     Home {}
+    LazyLoader { active: Settings.buddy; Buddy {} }
     QuickPanel {}
     Toasts {}
     Ring {}
