@@ -76,10 +76,11 @@ ShellRoot {
         function onVolumeMute() { Audio.toggleMute(); osd.flash(); }
     }
     // Controllers (nos-padnav): their buttons act as keys only while something of ours is in front.
-    // Controller Setup is left out, so testing a button there does not also press it.
+    // Controller Setup is left out, so testing a button there does not also press it, and so is Sticker Scramble,
+    // which reads each controller itself so up to four people can play.
     readonly property var front: Windows.list.find(w => w.active && !w.minimized) ?? null
     readonly property bool padNav: menuOpen || front === null
-        || (front.appId.startsWith("org.nos.") && front.appId !== "org.nos.Controllers") || front.appId === "firefox"
+        || (front.appId.startsWith("org.nos.") && front.appId !== "org.nos.Controllers" && front.appId !== "org.nos.StickerScramble") || front.appId === "firefox"
     readonly property bool gameInFront: !padNav && front !== null && (/^steam/i.test(front.appId) || front.appId === "gamescope" || front.fullscreen)
     // The window too, so the first push in a new one can pick its first button. Empty while a menu of ours is open.
     readonly property bool menuOpen: Ui.homeOpen || Ui.quickOpen || Ui.keysOpen || Ui.question !== null || auth.visible || welcome.visible

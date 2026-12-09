@@ -27,6 +27,7 @@ Names marked **open** need a decision before the app is built.
 | nOS Calendar | Calendar | done | packages/nos-calendar. One iCalendar file on this computer; brings in and saves .ics files. Repeats daily to yearly, all-day and several-day events. No reminders yet; online accounts later |
 | Activity | What you have been up to | done | packages/nos-activity. The desktop counts each minute an app is in front while someone is there (not idle), in ~/.local/share/nos/activity.json. Week view from the mockup, app by app and hour by hour. Can be turned off or forgotten |
 | Uling Studio | Make and dress Ulings: full-body 3D creatures | 7 | Separate from the shape faces. See "Ulings" below |
+| Sticker Scramble | The Uling party board game: 1 to 4 players, twenty minigames | 7 | See "Sticker Scramble" below |
 | Game Manager | PC games, emulator launcher | done | packages/nos-games. Reads Steam's and Heroic's own files for installed games and the covers they already downloaded; finds installed emulators by their app entry (Categories=Emulator); games you add yourself (.exe through umu-launcher/Proton, each in its own space; .sh and AppImages as they are), with play time and your own picture. "Install Steam" and "Install Proton" turn on multilib and install the 32-bit drivers for the card (system games). Launch options for 15 emulators (RetroArch, Dolphin, PCSX2, DuckStation, PPSSPP, mGBA, melonDS, Cemu, RPCS3, Azahar, xemu, Flycast, MAME, ScummVM, DOSBox Staging) as switches, choices, sliders and boxes, taken from each one's own documentation (data/emulators.json), plus a free "More options" box for any emulator; a game file can be added to play with a chosen emulator. Ryujinx has no table yet (its documentation could not be fetched). Tried in the VM with a pretend Steam library; Heroic not yet tried with a real account |
 | Windows programs | Open .exe and .msi files with a double-click | done | packages/nos-windows. Wine for apps, each in its own folder (prefix) so one cannot break another. Games go through Proton (Steam's, or umu-launcher for games from elsewhere) in the Game Manager. Needs 32-bit libraries (multilib) |
 | fastfetch logo | nOS logo in fastfetch, in text | done | packages/nos-release: the n, O and S tiles from the boot screen in half blocks and the nOS colours (logo.py draws it), with nOS colours for the labels. fastfetch comes with nOS; anyone's own fastfetch setup wins over ours |
@@ -116,6 +117,46 @@ Decided 2026-12-09. Ulings are 3D creatures, made and dressed in **Uling Studio*
 - **Desktop buddy.** Your Uling can live at the edge of the desktop and do small things now and then. Off unless turned on.
 - **For other programs.** A documented QML module (Nos.Ulings) that puts any saved Uling into a Qt Quick 3D scene, and an export
   to glTF so engines like Godot can use them. Programs read the collection; only Uling Studio changes it.
-- **A pack-in game** that uses Ulings, designed separately later.
+- **A pack-in game**: Sticker Scramble, below.
 
 Order: the library and Uling Studio, your picture, the desktop buddy, the developer module and export, then the game.
+
+## Sticker Scramble
+
+Decided 2026-12-09. The pack-in game for Ulings: a party board game for 1 to 4 people on one screen, with minigames
+between rounds. It is a genre game in its own right, not a copy of any one: no coins or stars, no dice blocks hit by
+jumping, no red and blue spaces, no villain who steals, no familiar boards.
+
+- **Players.** Each seat is a person (keyboard or controller) or the computer (easy, normal, hard). Everyone plays as a
+  Uling: people pick theirs from the collection, "me" first; the computer takes other Ulings, or surprise ones.
+- **Moving: a hand of cards.** Everyone holds three move cards. On your turn you play one and draw another. Most cards
+  are 1 to 6. A few are special: **Swap** (trade places with someone), **Pinch** (take a sticker from someone you pass)
+  and **Echo** (move as far as the last card played).
+- **Collecting: a sticker book.** Stickers come in six sets of four (fruit, bugs, shells, leaves, sweets, rocks).
+  Each sticker is a point, and a full set is 5 points more. The most points at the end wins; ties go to more full sets.
+- **The board.** One 3D trail in the first version: a loop of about 36 spaces with two forks, round a small island
+  (a pond, a hill, a bridge). Spaces: **Sticker** (get one), **Two stickers**, **Gust** (one blows away), **Trade**
+  (swap a sticker with the nearest player), **Card** (get a special card) and **Surprise** (something happens to everyone).
+- **Rounds.** Everyone takes a turn, then there is a minigame. Placings give stickers: 3, 2, 1, 0. Ten rounds by default
+  (5, 10, 15 or 20), about 30 minutes. The last round says "last round" and doubles the minigame's stickers.
+- **Twenty minigames**, each about 30 to 45 seconds, every one with a computer player that can play it (ten to start,
+  ten more added 2026-12-09):
+  - Free-for-all: **Hat Rain** (catch falling hats), **Ice Rink** (bump the others off a shrinking slippery floor),
+    **Snack Stack** (stop each falling snack in time to build the tallest stack), **Bubble Pop** (pop the bubbles in your
+    color), **Echo Beat** (repeat a growing tune of buttons; a miss is out), **Snowball Roll** (roll the biggest
+    snowball; bumps knock snow off), **Lily Hop** (hop between sinking lily pads; last one dry wins), **Firefly Jar**
+    (catch fireflies while they glow), **Sticker Snap** (press when your sticker shows on the big card).
+  - Two against two: **Paint Patch** (walk to paint tiles your team's color), **Beach Ball** (push a big ball into the
+    other team's goal), **Rope Pull** (press in rhythm to win a tug of war), **Raft Race** (partners take turns
+    paddling and steer round rocks), **Fruit Basket** (shake trees, carry fruit to your basket), **Snowball Fort** (throw
+    snowballs to knock down the other team's wall).
+  - One against three: **Rolling Fruit** (one rolls fruit down lanes, three dodge), **Spotlight** (one sweeps a light,
+    three cross the yard while it isn't on them), **Hide and Seek** (three hide in rustling bushes, one seeks), **Sheep
+    Round-up** (a sheepdog herds three sheep into a pen), **Honey Hunt** (three carry honey home past a guarding bee).
+- **Controls.** Stick or arrows to move, one button to act, one to go back. Keyboard: seat 1 arrows + Space, seat 2
+  WASD + Left Shift. Controllers through Nos.Pads, read by the game itself; the shell's controller-to-keys is off while
+  it is in front.
+- **Built with** Qt Quick 3D and Nos.Ulings, so every Uling looks as it does in Uling Studio. Package `sticker-scramble`,
+  app id `org.nos.StickerScramble`, listed in Game Manager as one of your games.
+
+Order: the board and turns with cards and stickers, then computer players, then the minigames, then menus and polish.

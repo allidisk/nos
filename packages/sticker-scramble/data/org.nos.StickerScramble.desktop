@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Sticker Scramble
+GenericName=Party board game
+Comment=Race round the island with your Ulings and fill your sticker book. 1 to 4 players, twenty minigames.
+Exec=sticker-scramble
+Icon=org.nos.StickerScramble
+Categories=Game;BoardGame;
+Keywords=sticker;scramble;party;board;game;uling;ulings;minigame;multiplayer;
+StartupWMClass=org.nos.StickerScramble
+X-Nos-Cover=/usr/share/sticker-scramble/cover.png
+X-Nos-Header=/usr/share/sticker-scramble/header.png

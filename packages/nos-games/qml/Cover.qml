@@ -11,7 +11,7 @@ Press {
     signal more()
     acceptedButtons: Qt.LeftButton | Qt.RightButton
     ringRadius: Theme.r
-    readonly property string badge: ({ steam: "Steam", heroic: "Heroic", mine: "Yours" })[game.source] ?? ""
+    readonly property string badge: ({ steam: "Steam", heroic: "Heroic", mine: "Yours", nos: "nOS" })[game.source] ?? ""
     readonly property color tone: Theme.tiles[Math.abs(game.id.split("").reduce((h, x) => (h * 31 + x.charCodeAt(0)) | 0, 0)) % Theme.tiles.length]
 
     Rectangle {

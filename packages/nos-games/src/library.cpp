@@ -295,6 +295,7 @@ void Library::reload() {
     m_proton = !QStandardPaths::findExecutable(QStringLiteral("umu-run")).isEmpty();
     readSteam();
     readHeroic();
+    readOurs();
     readMine();
     readEmulators();
     std::sort(m_games.begin(), m_games.end(), [](const QVariant &a, const QVariant &b) {
@@ -411,6 +412,35 @@ void Library::readEmulators() {
     });
 }
 
+// Games that come with nOS: our own programs whose desktop file says Game.
+void Library::readOurs() {
+    QSet<QString> seen;
+    for (const QString &dir : QStandardPaths::standardLocations(QStandardPaths::ApplicationsLocation)) {
+        for (const QFileInfo &f : QDir(dir).entryInfoList({QStringLiteral("org.nos.*.desktop")}, QDir::Files)) {
+            if (seen.contains(f.fileName())) continue;
+            if (f.fileName() == QLatin1String("org.nos.Games.desktop")) continue;      // not itself
+            seen.insert(f.fileName());
+            QHash<QString, QString> e;
+            bool inside = false;
+            for (const QString &line : QString::fromUtf8(slurp(f.filePath(), 64 << 10)).split(u'\n')) {
+                const QString l = line.trimmed();
+                if (l.startsWith(u'[')) { inside = l == QLatin1String("[Desktop Entry]"); continue; }
+                const int eq = l.indexOf(u'=');
+                if (inside && eq > 0 && !e.contains(l.left(eq).trimmed())) e.insert(l.left(eq).trimmed(), l.mid(eq + 1).trimmed());
+            }
+            if (!e.value(QStringLiteral("Categories")).split(u';').contains(QLatin1String("Game")) || e.value(QStringLiteral("Exec")).isEmpty()) continue;
+            // Its own cover (tall, 2:3) if it has one, else a wide header, else its icon.
+            const QString icon = e.value(QStringLiteral("Icon")), cover = e.value(QStringLiteral("X-Nos-Cover")), header = e.value(QStringLiteral("X-Nos-Header"));
+            const bool tall = !cover.isEmpty() && QFileInfo::exists(cover), wide = !tall && !header.isEmpty() && QFileInfo::exists(header);
+            const QString art = tall ? fileUrl(cover) : wide ? fileUrl(header) : icon.isEmpty() ? QString() : QStringLiteral("image://icon/") + icon;
+            m_games << QVariantMap{{QStringLiteral("id"), QStringLiteral("nos:") + f.completeBaseName()}, {QStringLiteral("name"), e.value(QStringLiteral("Name"), f.baseName())},
+                                   {QStringLiteral("source"), QStringLiteral("nos")}, {QStringLiteral("text"), e.value(QStringLiteral("Comment"))},
+                                   {QStringLiteral("art"), art}, {QStringLiteral("wide"), wide},
+                                   {QStringLiteral("exec"), e.value(QStringLiteral("Exec")).section(u' ', 0, 0)}};
+        }
+    }
+}
+
 void Library::readMine() {
     m_mine = json(dataDir() + QStringLiteral("/games.json")).array().toVariantList();
     for (const QVariant &v : std::as_const(m_mine)) {
@@ -460,6 +490,10 @@ QString Library::play(const QString &id) {
         return {};
     }
     if (source == QLatin1String("emulator")) return playWith(id, {});
+    if (source == QLatin1String("nos")) {
+        if (!QProcess::startDetached(g.value(QStringLiteral("exec")).toString(), {})) return QStringLiteral("%1 couldn't start.").arg(g.value(QStringLiteral("name")).toString());
+        return {};
+    }
     // One of yours.
     if (m_game.state() != QProcess::NotRunning) return QStringLiteral("One of your games is still running.");
     const QString path = g.value(QStringLiteral("path")).toString();

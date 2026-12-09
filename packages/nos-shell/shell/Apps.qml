@@ -34,6 +34,7 @@ Singleton {
         "org.nos.Repair": { name: "nOS Repair", text: "For when nOS acts up", glyph: "gear", color: "#ffa9bd" },
         "org.nos.Help": { name: "nOS Help", text: "How things work in nOS", glyph: "info", color: "#ffd25e" },
         "org.nos.UlingStudio": { name: "Uling Studio", text: "Make and dress Ulings", glyph: "person", color: "#a98bff" },
+        "org.nos.StickerScramble": { name: "Sticker Scramble", text: "The Uling party board game", glyph: "game", color: "#ff9f8a" },
         "org.nos.Installer": { name: "Install nOS", text: "Install nOS on this computer", glyph: "download", color: "#6fd3c5" },
         "firefox": { name: "Firefox", text: "The web", glyph: "fox", color: "#a9c8ff" }
     })

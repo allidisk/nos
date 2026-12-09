@@ -64,6 +64,7 @@ private:
     void readHeroic();
     void readEmulators();
     void readMine();
+    void readOurs();
     void saveMine() const;
     QVariantMap find(const QString &id) const;
     QJsonObject known(const QVariantMap &emu) const;
