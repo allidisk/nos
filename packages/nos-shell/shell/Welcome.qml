@@ -108,9 +108,9 @@ PanelWindow {
                 visible: w.step === 1
                 anchors.horizontalCenter: parent.horizontalCenter
                 spacing: 14
-                Row { anchors.horizontalCenter: parent.horizontalCenter; spacing: 12; Repeater { model: 4; Pick { id: s; required property int index; on: Settings.avatarShape === index; Accessible.name: "Shape " + (index + 1); onClicked: { Settings.avatarShape = index; Sound.play("tap"); } Avatar { anchors.centerIn: parent; width: 46; height: 46; shape: s.index } } } }
-                Row { anchors.horizontalCenter: parent.horizontalCenter; spacing: 12; Repeater { model: 4; Pick { id: f; required property int index; on: Settings.avatarFace === index; Accessible.name: "Face " + (index + 1); onClicked: { Settings.avatarFace = index; Sound.play("tap"); } Avatar { anchors.centerIn: parent; width: 46; height: 46; face: f.index } } } }
-                Row { anchors.horizontalCenter: parent.horizontalCenter; spacing: 12; Repeater { model: 6; Pick { id: c; required property int index; on: Settings.avatarColor === index; Accessible.name: "Color " + (index + 1); onClicked: { Settings.avatarColor = index; Sound.play("tap"); } Avatar { anchors.centerIn: parent; width: 46; height: 46; skin: c.index } } } }
+                Row { anchors.horizontalCenter: parent.horizontalCenter; spacing: 12; Repeater { model: 4; Pick { id: s; required property int index; on: Settings.avatarShape === index; Accessible.name: "Shape " + (index + 1); onClicked: { Settings.avatarShape = index; Sound.play("tap"); } Avatar { anchors.centerIn: parent; width: 46; height: 46; shape: s.index; picture: "" } } } }
+                Row { anchors.horizontalCenter: parent.horizontalCenter; spacing: 12; Repeater { model: 4; Pick { id: f; required property int index; on: Settings.avatarFace === index; Accessible.name: "Face " + (index + 1); onClicked: { Settings.avatarFace = index; Sound.play("tap"); } Avatar { anchors.centerIn: parent; width: 46; height: 46; face: f.index; picture: "" } } } }
+                Row { anchors.horizontalCenter: parent.horizontalCenter; spacing: 12; Repeater { model: 6; Pick { id: c; required property int index; on: Settings.avatarColor === index; Accessible.name: "Color " + (index + 1); onClicked: { Settings.avatarColor = index; Sound.play("tap"); } Avatar { anchors.centerIn: parent; width: 46; height: 46; skin: c.index; picture: "" } } } }
             }
 
             Rectangle {

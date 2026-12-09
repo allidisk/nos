@@ -26,7 +26,7 @@ Names marked **open** need a decision before the app is built.
 | Pictonotes | Quick notes you can type and sketch in | done | packages/nos-pictonotes. On this computer only, no messaging. A wall of plain paper notes; save one as a picture |
 | nOS Calendar | Calendar | done | packages/nos-calendar. One iCalendar file on this computer; brings in and saves .ics files. Repeats daily to yearly, all-day and several-day events. No reminders yet; online accounts later |
 | Activity | What you have been up to | done | packages/nos-activity. The desktop counts each minute an app is in front while someone is there (not idle), in ~/.local/share/nos/activity.json. Week view from the mockup, app by app and hour by hour. Can be turned off or forgotten |
-| Uling Plaza | Make and dress Ulings: full-body characters | 7 | Separate from the shape faces. See below |
+| Uling Studio | Make and dress Ulings: full-body 3D creatures | 7 | Separate from the shape faces. See "Ulings" below |
 | Game Manager | PC games, emulator launcher | done | packages/nos-games. Reads Steam's and Heroic's own files for installed games and the covers they already downloaded; finds installed emulators by their app entry (Categories=Emulator); games you add yourself (.exe through umu-launcher/Proton, each in its own space; .sh and AppImages as they are), with play time and your own picture. "Install Steam" and "Install Proton" turn on multilib and install the 32-bit drivers for the card (system games). Launch options for 15 emulators (RetroArch, Dolphin, PCSX2, DuckStation, PPSSPP, mGBA, melonDS, Cemu, RPCS3, Azahar, xemu, Flycast, MAME, ScummVM, DOSBox Staging) as switches, choices, sliders and boxes, taken from each one's own documentation (data/emulators.json), plus a free "More options" box for any emulator; a game file can be added to play with a chosen emulator. Ryujinx has no table yet (its documentation could not be fetched). Tried in the VM with a pretend Steam library; Heroic not yet tried with a real account |
 | Windows programs | Open .exe and .msi files with a double-click | done | packages/nos-windows. Wine for apps, each in its own folder (prefix) so one cannot break another. Games go through Proton (Steam's, or umu-launcher for games from elsewhere) in the Game Manager. Needs 32-bit libraries (multilib) |
 | fastfetch logo | nOS logo in fastfetch, in text | done | packages/nos-release: the n, O and S tiles from the boot screen in half blocks and the nOS colours (logo.py draws it), with nOS colours for the labels. fastfetch comes with nOS; anyone's own fastfetch setup wins over ours |
@@ -45,8 +45,8 @@ Names marked **open** need a decision before the app is built.
 - No layout, art, sound, wording or character copied from a Nintendo app. Inspiration is the kind of fun, not the look.
 - At most one name taken from Nintendo's own names. Toadstool is that one. Generic words from games in general are fine.
 - **Ulings:** full bodies and deep customization, but clearly their own creatures: bodies built from our shapes, varied limbs, patterns,
-  outfits and ways of moving. Avoid the round human head on a small tapered body, floating hands, a face editor laid out
-  feature by feature, and crowds gathering in a plaza or parade.
+  outfits and ways of moving. Avoid the round human head on a small tapered body, floating hands, and crowds gathering
+  in a plaza or parade. (Decided 2026-12-09: eyes and mouth are picked and moved separately after all.)
 - **Pictonotes:** no lined cards with a name tab, no lettered rooms, no on-screen keyboard beside the canvas.
 - **nOS Sound:** no bird mascot, and no visualizers based on game scenes.
 - **Game Manager:** ships no emulators, ROMs, BIOS files or keys, and links to none. Finds installed ones. No console names or
@@ -99,3 +99,23 @@ Still to do for controllers in milestone 7:
 - Xbox Wireless Adapter: package xone (its driver and firmware) so the dongle works.
 - DualShock 3: answer BlueZ's request when one is plugged in, so cable pairing works.
 - Try real Xbox and PlayStation controllers (and real Joy-Con, Bluetooth pairing and rumble) on the user's own PC.
+
+## Ulings
+
+Decided 2026-12-09. Ulings are 3D creatures, made and dressed in **Uling Studio** (named for what it does, not "Plaza").
+
+- **Bodies, not heads.** A Uling is one body shape (round, bean, block, gumdrop, pear, tower) with its face on the body, and
+  parts added to it: something on top (ears, horns, antennae, a sprout), arms, legs, a tail, and things to wear. No separate
+  head on a small body, no floating hands. The face is drawn on the body: eyes and a mouth, each picked from a set, moved
+  and sized; eyebrows, glasses, facial hair and blush are optional.
+- **Drawn in nOS's style, in 3D.** Qt Quick 3D, with smooth shapes the library makes itself and colors, patterns and faces
+  drawn onto them. Soft light, no textures from outside.
+- **A collection.** Each person makes as many as they like, saved in ~/.local/share/nos/ulings (one JSON file each, plus a
+  picture). One is marked as "me".
+- **Your picture.** "Me" can replace the shape face as your picture at sign-in, on the lock screen, in the dock and in Settings.
+- **Desktop buddy.** Your Uling can live at the edge of the desktop and do small things now and then. Off unless turned on.
+- **For other programs.** A documented QML module (Nos.Ulings) that puts any saved Uling into a Qt Quick 3D scene, and an export
+  to glTF so engines like Godot can use them. Programs read the collection; only Uling Studio changes it.
+- **A pack-in game** that uses Ulings, designed separately later.
+
+Order: the library and Uling Studio, your picture, the desktop buddy, the developer module and export, then the game.

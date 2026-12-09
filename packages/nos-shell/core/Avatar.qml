@@ -1,11 +1,12 @@
 import QtQuick
 import Nos.Core
 
-// A face made of simple shapes. Shows the current user unless told otherwise.
+// A face made of simple shapes, or a Uling picture when there is one. Shows the current user unless told otherwise.
 Image {
     property int shape: Settings.avatarShape
     property int skin: Settings.avatarColor
     property int face: Settings.avatarFace
+    property string picture: Settings.avatarPicture   // a data: URL from a Uling, or empty for the shape face
     readonly property var skins: ["#ffc833", "#5fd0c0", "#ff9a7a", "#a98bff", "#8fd15b", "#7db8ff"]
     readonly property var bodies: [
         '<circle cx="50" cy="50" r="46"/>',
@@ -19,6 +20,6 @@ Image {
         '<circle cx="36" cy="50" r="10" fill="#fff"/><circle cx="64" cy="50" r="10" fill="#fff"/><circle cx="38" cy="51" r="5"/><circle cx="62" cy="51" r="5"/><circle cx="50" cy="70" r="5"/>',
         '<rect x="26" y="43" width="22" height="13" rx="6"/><rect x="52" y="43" width="22" height="13" rx="6"/><rect x="44" y="46" width="12" height="4"/><path d="M42 68q10 5 18-3" ' + pen + '/>']
     sourceSize: Qt.size(width * 2, height * 2)
-    source: Settings.drawing('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><g fill="'
+    source: picture !== "" ? picture : Settings.drawing('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><g fill="'
         + (skins[skin] ?? skins[0]) + '">' + (bodies[shape] ?? bodies[0]) + '</g><g fill="#26282e">' + (faces[face] ?? faces[0]) + '</g></svg>')
 }

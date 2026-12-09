@@ -42,6 +42,23 @@ inline QVariantMap read(uint uid) {
     close(fd);
     return out;
 }
+// A person's Uling picture (from Uling Studio), as a data: URL an Image can show, or empty. Same care as read():
+// owned by that person, not a link, a real PNG and not too big.
+inline QString picture(uint uid) {
+    const QString file = QStringLiteral("/var/lib/nos/profiles/%1.png").arg(uid);
+    const int fd = open(QFile::encodeName(file).constData(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+    if (fd < 0) return {};
+    QByteArray png;
+    struct stat st;
+    if (fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_uid == uid && st.st_size > 8 && st.st_size < 512 * 1024) {
+        png.resize(st.st_size);
+        const ssize_t n = ::read(fd, png.data(), png.size());
+        png.resize(int(qMax<ssize_t>(0, n)));
+    }
+    close(fd);
+    if (!png.startsWith("\x89PNG\r\n\x1a\n")) return {};
+    return QStringLiteral("data:image/png;base64,") + QString::fromLatin1(png.toBase64());
+}
 inline int pick(const QVariantMap &m, const char *key, int count) {
     bool ok = false;
     const int v = m.value(QLatin1String(key)).toInt(&ok);
@@ -66,7 +83,8 @@ public:
             if (name.isEmpty()) name = profiles::cleanName(QString::fromLocal8Bit(p->pw_gecos).section(',', 0, 0));
             if (name.isEmpty()) name = user;
             out << QVariantMap{{"user", user}, {"name", name}, {"shape", profiles::pick(m, "shape", 4)}, {"color", profiles::pick(m, "color", 6)},
-                               {"face", profiles::pick(m, "face", 4)}, {"duo", profiles::pick(m, "duo", 6)}, {"dark", m.value(QStringLiteral("dark")).toString() == QLatin1String("true")}};
+                               {"face", profiles::pick(m, "face", 4)}, {"duo", profiles::pick(m, "duo", 6)}, {"dark", m.value(QStringLiteral("dark")).toString() == QLatin1String("true")},
+                               {"picture", m.value(QStringLiteral("uling")).toString() == QLatin1String("true") ? profiles::picture(p->pw_uid) : QString()}};
         }
         endpwent();
         return out;

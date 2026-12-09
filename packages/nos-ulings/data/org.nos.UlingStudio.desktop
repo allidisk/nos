@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Uling Studio
+GenericName=Make and dress Ulings
+Comment=Make little creatures, dress them, and pick one to be you
+Exec=nos-uling-studio
+Icon=org.nos.UlingStudio
+Categories=Graphics;
+Keywords=uling;ulings;character;creature;avatar;dress;make;me;picture;
+StartupWMClass=org.nos.UlingStudio

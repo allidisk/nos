@@ -42,7 +42,7 @@ Column {
                     Item {
                         width: parent.width
                         height: 60
-                        Avatar { id: face; width: 60; height: 60; shape: row.modelData.shape; skin: row.modelData.color; face: row.modelData.face }
+                        Avatar { id: face; width: 60; height: 60; shape: row.modelData.shape; skin: row.modelData.color; face: row.modelData.face; picture: row.modelData.picture ?? "" }
                         Column {
                             anchors { left: face.right; leftMargin: 16; verticalCenter: parent.verticalCenter }
                             Label { text: row.modelData.name + (row.mine ? " (you)" : ""); font.pixelSize: 17 }

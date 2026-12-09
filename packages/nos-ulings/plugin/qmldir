@@ -1,0 +1,4 @@
+module Nos.Ulings
+plugin nosulings
+Uling 1.0 Uling.qml
+UlingView 1.0 UlingView.qml

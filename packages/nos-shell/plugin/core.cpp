@@ -36,6 +36,9 @@ class Settings : public QObject {
     Q_PROPERTY(int avatarShape READ avatarShape WRITE setAvatarShape NOTIFY changed)
     Q_PROPERTY(int avatarColor READ avatarColor WRITE setAvatarColor NOTIFY changed)
     Q_PROPERTY(int avatarFace READ avatarFace WRITE setAvatarFace NOTIFY changed)
+    Q_PROPERTY(bool avatarUling READ avatarUling WRITE setAvatarUling NOTIFY changed)   // show my Uling (Uling Studio) instead of the shape face
+    Q_PROPERTY(int avatarRev READ avatarRev WRITE setAvatarRev NOTIFY changed)          // Uling Studio bumps it when my Uling's picture changes
+    Q_PROPERTY(QString avatarPicture READ avatarPicture NOTIFY changed)
     Q_PROPERTY(bool tracking READ tracking WRITE setTracking NOTIFY changed)
 public:
     explicit Settings(QObject *parent = nullptr) : QObject(parent) {
@@ -121,11 +124,16 @@ public:
     int avatarShape() const { return m_store->value("avatar/shape", 0).toInt(); }
     int avatarColor() const { return m_store->value("avatar/color", 0).toInt(); }
     int avatarFace() const { return m_store->value("avatar/face", 0).toInt(); }
+    bool avatarUling() const { return m_store->value("avatar/uling", false).toBool(); }
+    int avatarRev() const { return m_store->value("avatar/rev", 0).toInt(); }
+    QString avatarPicture() const { avatarRev(); return avatarUling() ? profiles::picture(getuid()) : QString(); }
     bool welcomed() const { return m_store->value("welcomed", false).toBool(); }
     void setWelcomed(bool v) { put("welcomed", v); }
     void setAvatarShape(int v) { put("avatar/shape", v); }
     void setAvatarColor(int v) { put("avatar/color", v); }
     void setAvatarFace(int v) { put("avatar/face", v); }
+    void setAvatarUling(bool v) { put("avatar/uling", v); }
+    void setAvatarRev(int v) { put("avatar/rev", v); }
     void setDuo(int v) { put("duo", v); }
     void setDark(bool v) { put("dark", v); }
     void setSound(bool v) { put("sound", v); }
@@ -142,7 +150,7 @@ private:
         m_store->setValue(k, v);
         m_store->sync();
         if (getuid() >= 1000 && getuid() < 60000)
-            profiles::publish({{"name", name()}, {"shape", avatarShape()}, {"color", avatarColor()}, {"face", avatarFace()}, {"duo", duo()}, {"dark", dark()}});
+            profiles::publish({{"name", name()}, {"shape", avatarShape()}, {"color", avatarColor()}, {"face", avatarFace()}, {"uling", avatarUling()}, {"duo", duo()}, {"dark", dark()}});
         Q_EMIT changed();
     }
     QString m_path;

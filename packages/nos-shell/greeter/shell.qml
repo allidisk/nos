@@ -125,7 +125,7 @@ ShellRoot {
                                     color: Theme.card
                                     border.width: card.mine && !root.chosen ? 4 : 0
                                     border.color: Theme.a
-                                    Avatar { anchors.horizontalCenter: parent.horizontalCenter; y: 20; width: 116; height: 116; shape: card.modelData.shape; skin: card.modelData.color; face: card.modelData.face }
+                                    Avatar { anchors.horizontalCenter: parent.horizontalCenter; y: 20; width: 116; height: 116; shape: card.modelData.shape; skin: card.modelData.color; face: card.modelData.face; picture: card.modelData.picture ?? "" }
                                     Label { anchors.horizontalCenter: parent.horizontalCenter; y: 146; width: 148; horizontalAlignment: Text.AlignHCenter; text: card.modelData.name; font.pixelSize: 19; font.weight: Font.Black }
                                     Label { anchors.horizontalCenter: parent.horizontalCenter; y: 173; width: 148; horizontalAlignment: Text.AlignHCenter; text: card.modelData.user; color: Theme.soft; font.pixelSize: 13 }
                                 }
