@@ -1,7 +1,8 @@
 # Drives a VM started with: boot.ps1 -MonitorPort 45551
 #   vm.ps1 -Type 'uname -r'   vm.ps1 -Key ctrl-c   vm.ps1 -Shot out\a.png   vm.ps1 -Quit
 #   vm.ps1 -Click 640,400   (pixels on a 1280x800 screen; also -RightClick, -Hover, -Drag x1,y1,x2,y2)
-param([string]$Drag, [string]$Click, [string]$RightClick, [string]$Hover, [string]$Type, [string]$Key, [string]$Shot, [switch]$Quit, [int]$Wait = 0, [int]$Hold = 0, [int]$Port = 45551)
+#   vm.ps1 -Scroll 640,400,5   (mouse wheel there: positive scrolls down, negative up)
+param([string]$Scroll, [string]$Drag, [string]$Click, [string]$RightClick, [string]$Hover, [string]$Type, [string]$Key, [string]$Shot, [switch]$Quit, [int]$Wait = 0, [int]$Hold = 0, [int]$Port = 45551)
 $ErrorActionPreference = 'Stop'
 $map = @{ ' '='spc'; '-'='minus'; '.'='dot'; '/'='slash'; ';'='semicolon'; '='='equal'; ','='comma'; "'"='apostrophe'
   '|'='shift-backslash'; '&'='shift-7'; '*'='shift-8'; '@'='shift-2'; '$'='shift-4'; '('='shift-9'; ')'='shift-0'
@@ -49,6 +50,10 @@ if ($Drag) { Drag $Drag }
 if ($Hover) { Mouse $Hover $null }
 if ($Click) { Mouse $Click 'left' }
 if ($RightClick) { Mouse $RightClick 'right' }
+if ($Scroll) {
+  $p = $Scroll.Split(','); $n = [int]$p[2]
+  for ($i = 0; $i -lt [Math]::Abs($n); $i++) { Mouse "$($p[0]),$($p[1])" $(if ($n -gt 0) { 'wheel-down' } else { 'wheel-up' }) }
+}
 if ($cmds) { Send $cmds }
 if ($Wait) { Start-Sleep -Seconds $Wait }
 if ($Shot) { $p = [IO.Path]::GetFullPath([IO.Path]::Combine((Split-Path $PSScriptRoot), $Shot)) -replace '\\', '/'; Send @("screendump $p -f png") }

@@ -19,6 +19,7 @@ ShellRoot {
     readonly property var allPages: [
         { id: "you", name: "You", glyph: "person", color: "#ffd25e", file: "PageYou.qml" },
         { id: "look", name: "Look", glyph: "moon", color: "#cbb8ff", file: "PageLook.qml" },
+        { id: "access", name: "Accessibility", glyph: "access", color: "#ffbf9b", file: "PageAccess.qml" },
         { id: "screen", name: "Screen", glyph: "desktop", color: "#a9c8ff", file: "PageScreen.qml" },
         { id: "sound", name: "Sound", glyph: "sound", color: "#ffa9bd", file: "PageSound.qml" },
         { id: "network", name: "Network", glyph: "wifi", color: "#6fd3c5", file: "PageNetwork.qml" },

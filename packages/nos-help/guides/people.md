@@ -1,6 +1,6 @@
 title: People on this computer
 group: computer
-order: 2
+order: 3
 glyph: people
 color: #ffa9bd
 words: accounts users people family add person password forgot admin administrator sign in log in

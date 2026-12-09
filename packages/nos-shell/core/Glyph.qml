@@ -17,6 +17,7 @@ Image {
         app: '<rect x="3" y="3" width="8" height="8" rx="2.500"/><rect x="13" y="3" width="8" height="8" rx="4"/><rect x="3" y="13" width="8" height="8" rx="4"/><rect x="13" y="13" width="8" height="8" rx="2.500"/>'
     })
     readonly property var line: ({
+        access: '<circle cx="12" cy="12" r="9.500"/><circle cx="12" cy="7" r=".9"/><path d="M7.500 9.800h9M12 9.800v4.200M12 14l-2.600 4M12 14l2.600 4"/>',
         print: '<path d="M7 9V3.500h10V9"/><rect x="3" y="9" width="18" height="8.500" rx="2.500"/><path d="M7 14h10v6.500H7z"/><path d="M17.500 12.500v.1"/>',
         mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/>',
         shuffle: '<path d="M3 7h3.500l10 10H21M3 17h3.500l3-3M13.500 10l3-3H21M18.500 4.500 21 7l-2.500 2.500M18.500 14.500 21 17l-2.500 2.500"/>',

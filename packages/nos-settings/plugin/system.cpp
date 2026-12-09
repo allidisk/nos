@@ -157,6 +157,7 @@ class Input : public QObject {
     Q_PROPERTY(double speed READ speed WRITE setSpeed NOTIFY changed)
     Q_PROPERTY(bool naturalScroll READ naturalScroll WRITE setNaturalScroll NOTIFY changed)
     Q_PROPERTY(bool tapToClick READ tapToClick WRITE setTapToClick NOTIFY changed)
+    Q_PROPERTY(bool acceleration READ acceleration WRITE setAcceleration NOTIFY changed)
 public:
     Input() {
         QFile f(QStringLiteral("/usr/share/X11/xkb/rules/evdev.lst"));
@@ -194,6 +195,25 @@ public:
     void setNaturalScroll(bool v) { set("naturalScroll", v); }
     bool tapToClick() const { return get("tapToClick", false, true).toBool(); }
     void setTapToClick(bool v) { set("tapToClick", v, true); }
+    // Mouse acceleration: on, the pointer goes further when the mouse moves fast. Mice only; touchpads keep theirs.
+    bool acceleration() const {
+        for (const auto &d : m_dev) {
+            if (d.touchpad) continue;
+            QDBusInterface i(QStringLiteral("org.kde.KWin"), d.path, QStringLiteral("org.kde.KWin.InputDevice"), QDBusConnection::sessionBus());
+            if (!i.property("supportsPointerAccelerationProfileFlat").toBool()) continue; // tablets and the like have none
+            return !i.property("pointerAccelerationProfileFlat").toBool();
+        }
+        return true;
+    }
+    void setAcceleration(bool on) {
+        for (const auto &d : std::as_const(m_dev)) {
+            if (d.touchpad) continue;
+            QDBusInterface i(QStringLiteral("org.kde.KWin"), d.path, QStringLiteral("org.kde.KWin.InputDevice"), QDBusConnection::sessionBus());
+            if (!i.property("supportsPointerAccelerationProfileFlat").toBool()) continue;
+            i.setProperty("pointerAccelerationProfileFlat", !on); // false gives the normal (adaptive) one; KWin remembers it
+        }
+        Q_EMIT changed();
+    }
 Q_SIGNALS:
     void changed();
 private:
@@ -398,6 +418,97 @@ private:
     }
 };
 
+// ---------- Accessibility: KWin's own pointer size, color filter and keyboard help, and the screen reader (Orca)
+class Access : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(int pointer READ pointer WRITE setPointer NOTIFY changed)        // pointer size in pixels
+    Q_PROPERTY(int filter READ filter WRITE setFilter NOTIFY changed)           // 0 off, 1 red and green, 2 blue and yellow
+    Q_PROPERTY(bool sticky READ sticky WRITE setSticky NOTIFY changed)
+    Q_PROPERTY(bool slow READ slow WRITE setSlow NOTIFY changed)
+    Q_PROPERTY(bool bounce READ bounce WRITE setBounce NOTIFY changed)
+    Q_PROPERTY(bool reader READ reader WRITE setReader NOTIFY changed)
+    Q_PROPERTY(bool hasReader READ hasReader CONSTANT)
+public:
+    Access() {
+        // Super+Alt+S turns the reader on and off from anywhere, so look again now and then while the page is open.
+        m_poll.setInterval(1500);
+        connect(&m_poll, &QTimer::timeout, this, [this] { const bool r = readReader(); if (r != m_reader) { m_reader = r; Q_EMIT changed(); } });
+        m_reader = readReader();
+        m_poll.start();
+    }
+    int pointer() const { return group(QStringLiteral("kcminputrc"), QStringLiteral("Mouse")).readEntry("cursorSize", 24); }
+    void setPointer(int size) {
+        auto g = group(QStringLiteral("kcminputrc"), QStringLiteral("Mouse"));
+        g.writeEntry("cursorSize", size, KConfig::Persistent | KConfig::Notify);
+        g.sync();
+        // KWin reads the pointer again when told the cursor changed (KGlobalSettings' CursorChanged is 5).
+        QDBusMessage notice = QDBusMessage::createSignal(QStringLiteral("/KGlobalSettings"), QStringLiteral("org.kde.KGlobalSettings"), QStringLiteral("notifyChange"));
+        notice << 5 << 0;
+        QDBusConnection::sessionBus().send(notice);
+        QProcess::startDetached(QStringLiteral("gsettings"), {QStringLiteral("set"), QStringLiteral("org.gnome.desktop.interface"), QStringLiteral("cursor-size"), QString::number(size)});
+        Q_EMIT changed();
+    }
+    int filter() const {
+        if (!group(QStringLiteral("kwinrc"), QStringLiteral("Plugins")).readEntry("colorblindnesscorrectionEnabled", false)) return 0;
+        return group(QStringLiteral("kwinrc"), QStringLiteral("Effect-colorblindnesscorrection")).readEntry("Mode", 0) == 2 ? 2 : 1;
+    }
+    void setFilter(int f) {
+        auto plugins = group(QStringLiteral("kwinrc"), QStringLiteral("Plugins"));
+        plugins.writeEntry("colorblindnesscorrectionEnabled", f > 0);
+        plugins.sync();
+        if (f > 0) {
+            // KWin's modes: 0 for red that looks dark, 1 for green that looks dull (the most common), 2 for blue and yellow.
+            auto mode = group(QStringLiteral("kwinrc"), QStringLiteral("Effect-colorblindnesscorrection"));
+            mode.writeEntry("Mode", f == 2 ? 2 : 1);
+            mode.sync();
+        }
+        // Unload first, so a change of mode is read again.
+        effects(QStringLiteral("unloadEffect"));
+        if (f > 0) effects(QStringLiteral("loadEffect"));
+        Q_EMIT changed();
+    }
+    bool sticky() const { return keys().readEntry("StickyKeys", false); }
+    void setSticky(bool on) { setKey("StickyKeys", on); }
+    bool slow() const { return keys().readEntry("SlowKeys", false); }
+    void setSlow(bool on) { setKey("SlowKeys", on); }
+    bool bounce() const { return keys().readEntry("BounceKeys", false); }
+    void setBounce(bool on) { setKey("BounceKeys", on); }
+    bool hasReader() const { return QFile::exists(QStringLiteral("/usr/bin/orca")); }
+    bool reader() const { return m_reader; }
+    void setReader(bool on) {
+        QProcess::execute(QStringLiteral("/usr/lib/nos/screen-reader"), {on ? QStringLiteral("on") : QStringLiteral("off")});
+        m_reader = on;
+        Q_EMIT changed();
+    }
+Q_SIGNALS:
+    void changed();
+private:
+    static KConfigGroup group(const QString &file, const QString &name) {
+        auto c = KSharedConfig::openConfig(file);
+        c->reparseConfiguration();
+        return KConfigGroup(c, name);
+    }
+    static KConfigGroup keys() { return group(QStringLiteral("kaccessrc"), QStringLiteral("Keyboard")); }
+    void setKey(const char *key, bool on) {
+        auto g = keys();
+        g.writeEntry(key, on, KConfig::Persistent | KConfig::Notify); // KWin's keyboard plugins listen for the notice
+        g.sync();
+        Q_EMIT changed();
+    }
+    static void effects(const QString &call) {
+        QDBusMessage m = QDBusMessage::createMethodCall(QStringLiteral("org.kde.KWin"), QStringLiteral("/Effects"), QStringLiteral("org.kde.kwin.Effects"), call);
+        m << QStringLiteral("colorblindnesscorrection");
+        QDBusConnection::sessionBus().call(m);
+    }
+    static bool readReader() {
+        QProcess p;
+        p.start(QStringLiteral("gsettings"), {QStringLiteral("get"), QStringLiteral("org.gnome.desktop.a11y.applications"), QStringLiteral("screen-reader-enabled")});
+        return p.waitForFinished(1000) && p.readAllStandardOutput().trimmed() == "true";
+    }
+    bool m_reader = false;
+    QTimer m_poll;
+};
+
 class NosSystemPlugin : public QQmlExtensionPlugin {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID QQmlExtensionInterface_iid)
@@ -413,6 +524,7 @@ public:
         one<Password>(uri, "Password");
         one<People>(uri, "People");
         one<About>(uri, "About");
+        one<Access>(uri, "Access");
     }
 };
 #include "system.moc"

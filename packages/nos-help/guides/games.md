@@ -5,7 +5,7 @@ icon: org.nos.Games
 app: org.nos.Games steam* gamescope
 open: nos-games
 button: Open the Game Manager
-words: games steam heroic epic gog proton emulator play windows games launch options library
+words: games steam heroic epic gog proton emulator play windows games launch options library mouse acceleration aim
 ---
 The Game Manager puts every game on this computer in one place: Steam games, Heroic games, games you add yourself, and emulators.
 
@@ -34,3 +34,7 @@ Each Windows game gets a space of its own, so one can't break another.
 Emulators installed on this computer, from the [Market](help:market) for example, show up under **Emulators**. **Launch options** sets how each one starts, with switches and sliders taken from its own instructions, and **More options** for anything else. **Add a game file** and **Play a game file** pick a game for it.
 
 The Game Manager comes with no emulators or games of its own.
+
+## Aiming with a mouse
+
+For games where you aim with the mouse, turn off **Mouse acceleration** in Settings, [Keyboard and mouse](run:nos-settings%20input). Then the same move of the mouse always turns the same amount, however fast you move it.

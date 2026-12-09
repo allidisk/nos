@@ -60,6 +60,7 @@ ShellRoot {
         function onHome() { Ui.toggleHome(); }
         function onQuick() { Ui.toggleQuick(); }
         // Help keeps one window: the new start hands it the guide, and the shell brings it forward (KWin would not let Help do that itself).
+        function onScreenReader() { Quickshell.execDetached(["/usr/lib/nos/screen-reader", "toggle"]); Sfx.play("tap"); }
         function onHelp() { Quickshell.execDetached(["nos-help", "--for", root.front?.appId ?? ""]); Apps.windowsOf("org.nos.Help")[0]?.activate(); }
         function onCalculator() { Quickshell.execDetached(["nos-calculator"]); }
         function onCapture() { Quickshell.execDetached(["nos-capture", "--pick"]); }

@@ -81,6 +81,7 @@ public:
         add("toggle-home", "Home", {QKeySequence(Qt::Key_Meta), QKeySequence(Qt::ALT | Qt::Key_F1)}, &Hotkeys::home);
         add("toggle-quick", "Quick settings", {QKeySequence(Qt::META | Qt::Key_A)}, &Hotkeys::quick);
         add("help", "Help for the app in front", {QKeySequence(Qt::META | Qt::Key_H)}, &Hotkeys::help);
+        add("screen-reader", "Turn the screen reader on or off", {QKeySequence(Qt::META | Qt::ALT | Qt::Key_S)}, &Hotkeys::screenReader);
         add("media-toggle", "Play or pause", {QKeySequence(Qt::Key_MediaPlay), QKeySequence(Qt::Key_MediaTogglePlayPause), QKeySequence(Qt::Key_MediaPause)}, &Hotkeys::mediaToggle);
         add("media-next", "Next song", {QKeySequence(Qt::Key_MediaNext)}, &Hotkeys::mediaNext);
         add("media-previous", "Previous song", {QKeySequence(Qt::Key_MediaPrevious)}, &Hotkeys::mediaPrevious);
@@ -102,6 +103,7 @@ Q_SIGNALS:
     void home();
     void quick();
     void help();
+    void screenReader();
     void mediaToggle();
     void mediaNext();
     void mediaPrevious();

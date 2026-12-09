@@ -13,6 +13,8 @@ words: keys keyboard shortcut shortcuts hotkeys super windows key
 - **Super + A**: quick settings
 - **Super + H**: help for the app in front
 - **Super + L**: lock the screen
+- **Super + Alt + S**: turn the screen reader on or off
+- **Super + =** and **Super + -**: zoom in and out. **Super + 0**: back to normal
 - **Alt + Tab**: go to another window
 - **Alt + F4**: close the window in front
 - **Super + Left** or **Super + Right**: put the window on one half of the screen

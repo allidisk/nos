@@ -5,7 +5,9 @@ export XDG_MENU_PREFIX=nos-
 export PLASMA_DEFAULT_SHELL=org.nos.shell   # where the screen locker finds our lock screen
 export QT_QPA_PLATFORM="wayland;xcb"
 export QT_QUICK_CONTROLS_STYLE=Basic
-export XCURSOR_THEME=breeze_cursors XCURSOR_SIZE=24
+# The pointer size from Settings, Accessibility, for programs that draw their own.
+cursor=$(kreadconfig6 --file kcminputrc --group Mouse --key cursorSize --default 24 2>/dev/null)
+export XCURSOR_THEME=breeze_cursors XCURSOR_SIZE="${cursor:-24}"
 
 xdg-user-dirs-update
 

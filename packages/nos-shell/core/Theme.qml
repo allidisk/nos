@@ -9,15 +9,17 @@ QtObject {
         ["Skate", "#5aa9ff", "#ffe04a"], ["Grape", "#a98bff", "#b9e94a"], ["Pebble", "#9aa5b8", "#f2b880"]]
     readonly property var duo: duos[Math.max(0, Math.min(duos.length - 1, Settings.duo))]
     readonly property bool dark: Settings.dark
+    // Stronger contrast (Settings, Accessibility): darker words and lines, and cards that stand off the background.
+    readonly property bool strong: Settings.contrast
 
     readonly property color a: duo[1]
     readonly property color b: duo[2]
-    readonly property color ink: dark ? "#f3f4f6" : "#26282e"
-    readonly property color soft: dark ? "#a8adb9" : "#646873"
-    readonly property color bg: dark ? "#24262b" : "#e9eaec"
+    readonly property color ink: strong ? (dark ? "#ffffff" : "#0e0f11") : dark ? "#f3f4f6" : "#26282e"
+    readonly property color soft: strong ? (dark ? "#d9dce3" : "#33363d") : dark ? "#a8adb9" : "#646873"
+    readonly property color bg: strong ? (dark ? "#111215" : "#cfd1d6") : dark ? "#24262b" : "#e9eaec"
     readonly property color card: dark ? "#32353c" : "#ffffff"
-    readonly property color well: dark ? "#292c32" : "#f1f2f4"
-    readonly property color line: dark ? "#454952" : "#d9dbe0"
+    readonly property color well: strong ? (dark ? "#202227" : "#e2e3e7") : dark ? "#292c32" : "#f1f2f4"
+    readonly property color line: strong ? (dark ? "#8f949e" : "#6f747e") : dark ? "#454952" : "#d9dbe0"
     readonly property color onColor: "#16181c"
     readonly property color stop: "#ff7a66"
     readonly property color shade: dark ? "#66000000" : "#261b1e28"

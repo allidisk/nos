@@ -7,7 +7,8 @@ license=(MIT)
 depends=(quickshell kwin aurorae kglobalaccel kservice layer-shell-qt qt6-wayland qt6-svg qt6-declarative
          ttf-nunito ttf-dejavu breeze-icons breeze-cursors foot
          greetd greetd-agreety kscreenlocker libplasma plymouth
-         pipewire pipewire-audio pipewire-pulse wireplumber rtkit upower xorg-xwayland networkmanager polkit libkscreen gsettings-desktop-schemas glib2 dconf)
+         pipewire pipewire-audio pipewire-pulse wireplumber rtkit upower xorg-xwayland networkmanager polkit libkscreen gsettings-desktop-schemas glib2 dconf
+         orca espeak-ng)
 makedepends=(cmake ninja extra-cmake-modules plasma-wayland-protocols python librsvg)
 backup=(etc/xdg/kwinrc etc/xdg/kscreenlockerrc etc/nos/greetd.toml)
 options=(!debug)
@@ -35,6 +36,7 @@ package() {
   install -Dm644 decoration/contents/ui/*.qml -t "$d/contents/ui"
   install -Dm755 session/nos-session "$pkgdir/usr/bin/nos-session"
   install -Dm755 session/start-shell "$pkgdir/usr/lib/nos/start-shell"
+  install -Dm755 session/screen-reader "$pkgdir/usr/lib/nos/screen-reader"
   install -Dm644 session/nos-shell.desktop -t "$pkgdir/usr/share/applications"
   install -Dm644 session/nos-applications.menu -t "$pkgdir/etc/xdg/menus"
   install -Dm644 session/kwinrc -t "$pkgdir/etc/xdg"

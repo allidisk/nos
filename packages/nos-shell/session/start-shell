@@ -8,6 +8,8 @@ dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XAUTHORITY 
 mkdir -p "$HOME/.local/share/applications" "$HOME/.local/share/icons" "$HOME/.local/share/flatpak/exports/share/applications" "$HOME/.local/share/flatpak/exports/share/icons"
 
 grep -q "nos.recovery=1" /proc/cmdline && export NOS_RECOVERY=1
+# The screen reader, if it was left on (Settings, Accessibility).
+/usr/lib/nos/screen-reader start &
 log="${XDG_RUNTIME_DIR:-/tmp}/nos-shell.log"
 (sleep 2; pw-play --volume 0.6 /usr/share/nos/sounds/boot.wav) >/dev/null 2>&1 &
 fast=0

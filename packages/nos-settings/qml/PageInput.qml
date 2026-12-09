@@ -42,6 +42,7 @@ Column {
             SlideBar { width: 320; name: "Pointer speed"; value: (Input.speed + 1) / 2; onMoved: v => Input.speed = v * 2 - 1 }
             Label { text: "Fast"; anchors.verticalCenter: parent.verticalCenter }
         }
+        SwitchRow { text: "Mouse acceleration"; hint: "The pointer goes further when you move the mouse quickly. Turn it off for games, so the same move always goes the same distance."; on: Input.acceleration; onToggled: v => Input.acceleration = v }
         SwitchRow { text: "Natural scrolling"; hint: "The page moves with your fingers."; on: Input.naturalScroll; onToggled: v => Input.naturalScroll = v }
         SwitchRow { visible: Input.hasTouchpad; text: "Tap to click"; on: Input.tapToClick; onToggled: v => Input.tapToClick = v }
     }

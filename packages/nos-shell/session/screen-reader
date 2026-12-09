@@ -1,0 +1,22 @@
+#!/bin/sh
+# The screen reader (Orca), which reads out what is on the screen.
+#   on, off, toggle: from Settings, Accessibility, and Super+Alt+S
+#   start: at sign-in, only if it was left on
+key="org.gnome.desktop.a11y.applications screen-reader-enabled"
+now=$(gsettings get $key 2>/dev/null)
+running() { pgrep -u "$(id -u)" -f '^(/usr/bin/python[0-9.]* )?/usr/bin/orca|^orca' >/dev/null; }
+[ "$1" = toggle ] && { [ "$now" = true ] && set -- off || set -- on; }
+case "$1" in
+  on)
+    gsettings set $key true
+    running || setsid orca --replace >/dev/null 2>&1 &
+    ;;
+  off)
+    gsettings set $key false
+    pkill -u "$(id -u)" -f '^(/usr/bin/python[0-9.]* )?/usr/bin/orca|^orca'
+    ;;
+  start)
+    [ "$now" = true ] && ! running && exec orca --replace >/dev/null 2>&1
+    ;;
+esac
+exit 0

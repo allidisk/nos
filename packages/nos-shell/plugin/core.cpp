@@ -29,6 +29,7 @@ class Settings : public QObject {
     Q_PROPERTY(bool dark READ dark WRITE setDark NOTIFY changed)
     Q_PROPERTY(bool sound READ sound WRITE setSound NOTIFY changed)
     Q_PROPERTY(bool motion READ motion WRITE setMotion NOTIFY changed)
+    Q_PROPERTY(bool contrast READ contrast WRITE setContrast NOTIFY changed)
     Q_PROPERTY(QString name READ name WRITE setName NOTIFY changed)
     Q_PROPERTY(QStringList pinned READ pinned WRITE setPinned NOTIFY changed)
     Q_PROPERTY(bool welcomed READ welcomed WRITE setWelcomed NOTIFY changed)
@@ -109,6 +110,7 @@ public:
     bool dark() const { return m_store->value("dark", false).toBool(); }
     bool sound() const { return m_store->value("sound", true).toBool(); }
     bool motion() const { return m_store->value("motion", true).toBool(); }
+    bool contrast() const { return m_store->value("contrast", false).toBool(); }
     QString name() const { return m_store->value("name", "Player").toString(); }
     QStringList pinned() const {
         // Started as Recovery: repairing comes first.
@@ -128,6 +130,7 @@ public:
     void setDark(bool v) { put("dark", v); }
     void setSound(bool v) { put("sound", v); }
     void setMotion(bool v) { put("motion", v); }
+    void setContrast(bool v) { put("contrast", v); }
     void setName(const QString &v) { put("name", v); }
     void setPinned(const QStringList &v) { put("pinned", v); }
 Q_SIGNALS:

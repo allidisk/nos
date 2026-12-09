@@ -1,6 +1,6 @@
 title: Printing
 group: computer
-order: 3
+order: 4
 glyph: print
 color: #ffd9a0
 words: printer print printing paper copies ink usb network wifi printer test page cancel stuck
