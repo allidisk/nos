@@ -6,5 +6,5 @@ Comment=How things work in nOS
 Exec=nos-help %u
 Icon=org.nos.Help
 Categories=Utility;Documentation;
-Keywords=help;guide;how;manual;question;shortcuts;keys;
+Keywords=help;guide;how;manual;question;shortcuts;keys;print;printer;problem;fix;
 StartupWMClass=org.nos.Help

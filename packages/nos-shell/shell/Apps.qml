@@ -37,7 +37,7 @@ Singleton {
         "firefox": { name: "Firefox", text: "The web", glyph: "fox", color: "#a9c8ff" }
     })
     // Helpers and developer tools that come along with other packages.
-    readonly property var hidden: ["foot", "footclient", "foot-server", "nos-shell", "assistant", "designer", "linguist", "qdbusviewer", "qv4l2", "qvidcap", "avahi-discover", "bssh", "bvnc", "kdesystemsettings", "lstopo", "mpv", "umpv", "org.kde.kuserfeedback-console"]
+    readonly property var hidden: ["foot", "footclient", "foot-server", "nos-shell", "assistant", "designer", "linguist", "qdbusviewer", "qv4l2", "qvidcap", "avahi-discover", "bssh", "bvnc", "cups", "org.openrgb.OpenRGB", "kdesystemsettings", "lstopo", "mpv", "umpv", "org.kde.kuserfeedback-console"]
     readonly property var all: DesktopEntries.applications.values
         .filter(e => !e.noDisplay && !hidden.includes(e.id))
         .slice().sort((x, y) => rank(x.id) - rank(y.id) || nameOf(x.id).localeCompare(nameOf(y.id)))

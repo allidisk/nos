@@ -5,5 +5,5 @@ Comment=Make it yours
 Exec=nos-settings
 Icon=org.nos.Settings
 Categories=Settings;System;
-Keywords=preferences;wifi;sound;screen;password;keyboard;
+Keywords=preferences;wifi;network;bluetooth;sound;screen;display;password;keyboard;mouse;printer;printing;print;lights;rgb;time;people;accounts;
 StartupWMClass=org.nos.Settings
