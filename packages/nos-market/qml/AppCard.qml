@@ -10,7 +10,7 @@ Press {
     lift: 1.02
     Accessible.name: app.name ?? ""
     Accessible.description: app.summary ?? ""
-    onClicked: market.openApp(app.id)
+    onClicked: app.native ? market.openNative(app.id) : market.openApp(app.id)
     Rectangle {
         anchors.fill: parent
         radius: Theme.r

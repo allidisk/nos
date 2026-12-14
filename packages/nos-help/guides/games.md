@@ -19,6 +19,10 @@ The Game Manager puts every game on this computer in one place: Steam games, Her
 
 **Install Steam** installs it, with the drivers games need for your graphics card. It needs the internet and the password of someone who can change nOS. Then open Steam, sign in, and install games there; they show up here by themselves.
 
+## nOS Native
+
+Games from **nOS Native** in the [Market](help:market) show up here by themselves once installed, under **nOS**. If one needs Steam to play online, it says so when you click it.
+
 ## Games from elsewhere
 
 **Add a game** adds a game file:

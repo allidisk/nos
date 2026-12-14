@@ -36,8 +36,9 @@ try {
 } catch { }
 if ($whpx) { $accel = 'whpx,kernel-irqchip=off' } else { $accel = 'tcg,thread=multi'; Write-Warning 'The Windows hypervisor is not available, so this will be slow.' }
 
+# A processor as old as games still allow: the plain one QEMU pretends to have lacks SSE4.2.
 $qargs = @(
-  '-accel', $accel, '-machine', 'q35', '-m', $MemoryMB, '-smp', '3',
+  '-accel', $accel, '-machine', 'q35', '-cpu', 'Nehalem', '-m', $MemoryMB, '-smp', '3',
   '-boot', 'menu=on',
   '-display', 'gtk,zoom-to-fit=off', '-device', 'virtio-vga,xres=1280,yres=800', '-device', 'qemu-xhci', '-device', 'usb-tablet',
   '-nic', 'user,model=virtio-net-pci',

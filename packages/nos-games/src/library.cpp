@@ -412,7 +412,7 @@ void Library::readEmulators() {
     });
 }
 
-// Games that come with nOS: our own programs whose desktop file says Game.
+// Games that come with nOS, and those from nOS Native in the Market: programs under org.nos whose desktop file says Game.
 void Library::readOurs() {
     QSet<QString> seen;
     for (const QString &dir : QStandardPaths::standardLocations(QStandardPaths::ApplicationsLocation)) {
@@ -436,7 +436,8 @@ void Library::readOurs() {
             m_games << QVariantMap{{QStringLiteral("id"), QStringLiteral("nos:") + f.completeBaseName()}, {QStringLiteral("name"), e.value(QStringLiteral("Name"), f.baseName())},
                                    {QStringLiteral("source"), QStringLiteral("nos")}, {QStringLiteral("text"), e.value(QStringLiteral("Comment"))},
                                    {QStringLiteral("art"), art}, {QStringLiteral("wide"), wide},
-                                   {QStringLiteral("exec"), e.value(QStringLiteral("Exec")).section(u' ', 0, 0)}};
+                                   {QStringLiteral("exec"), e.value(QStringLiteral("Exec")).section(u' ', 0, 0)}, {QStringLiteral("dir"), e.value(QStringLiteral("Path"))},
+                                   {QStringLiteral("native"), e.value(QStringLiteral("X-Nos-Native")) == QLatin1String("true")}, {QStringLiteral("note"), e.value(QStringLiteral("X-Nos-Note"))}};
         }
     }
 }
@@ -491,7 +492,7 @@ QString Library::play(const QString &id) {
     }
     if (source == QLatin1String("emulator")) return playWith(id, {});
     if (source == QLatin1String("nos")) {
-        if (!QProcess::startDetached(g.value(QStringLiteral("exec")).toString(), {})) return QStringLiteral("%1 couldn't start.").arg(g.value(QStringLiteral("name")).toString());
+        if (!QProcess::startDetached(g.value(QStringLiteral("exec")).toString(), {}, g.value(QStringLiteral("dir")).toString())) return QStringLiteral("%1 couldn't start.").arg(g.value(QStringLiteral("name")).toString());
         return {};
     }
     // One of yours.

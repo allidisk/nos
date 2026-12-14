@@ -25,9 +25,10 @@ Window {
         { name: "Tools", glyph: "gear", color: "#c9ced8", ids: ["Utility", "System", "Settings"] },
         { name: "Build", glyph: "code", color: "#6fd3c5", ids: ["Development"] }]
 
-    function go(to) { if (to.page === "home" || to.page === "installed" || (to.page === "list" && to.query === undefined)) box.text = ""; past = past.concat([here]).slice(-40); here = to; Sound.play("tap"); }
+    function go(to) { if (["home", "installed", "native"].includes(to.page) || (to.page === "list" && to.query === undefined)) box.text = ""; past = past.concat([here]).slice(-40); here = to; Sound.play("tap"); }
     function back() { if (!past.length) return; here = past[past.length - 1]; past = past.slice(0, -1); Sound.play("close"); }
     function openApp(id) { go({ page: "app", id: id }); }
+    function openNative(id) { go({ page: "nativeGame", id: id }); }
     function say(text) { toast = text; toastTimer.restart(); }
 
     Connections {
@@ -43,6 +44,18 @@ Window {
             else win.say(id ? name + " is up to date." : "Everything is up to date.");
         }
     }
+
+    Connections {
+        target: Native
+        function onDone(action, id, ok, error) {
+            const name = Native.game(id).name || id;
+            if (error === "cancelled") { win.say("Stopped."); return; }
+            Sound.play(ok ? "open" : "oops");
+            win.say(!ok ? (error.includes(name) ? error : name + ": " + error) : action === "install" ? name + " is ready. It's in the Game Manager too." : action === "remove" ? name + " is gone." : name + " is up to date.");
+        }
+    }
+    // Steam may have been installed, or a game may have updated itself, while we were away.
+    onActiveChanged: if (active) Native.look(false)
 
     Item {
         anchors.fill: parent
@@ -84,7 +97,8 @@ Window {
                 y: 12
                 spacing: 4
                 Tab { text: "Discover"; glyph: "store"; tile: "#6fd3c5"; here: win.here.page === "home"; onClicked: win.go({ page: "home" }) }
-                Tab { text: "Installed"; glyph: "check"; tile: "#ffbf9b"; here: win.here.page === "installed"; count: Flatpak.updates.length; onClicked: win.go({ page: "installed" }) }
+                Tab { text: "Installed"; glyph: "check"; tile: "#ffbf9b"; here: win.here.page === "installed"; count: Flatpak.updates.length + Native.updates; onClicked: win.go({ page: "installed" }) }
+                Tab { text: "nOS Native"; glyph: "play"; tile: "#ffd25e"; here: win.here.page === "native" || win.here.page === "nativeGame"; onClicked: win.go({ page: "native" }) }
                 Item { width: 1; height: 10 }
                 Repeater {
                     model: win.cats
@@ -133,9 +147,9 @@ Window {
         Loader {
             id: body
             anchors { left: side.right; right: parent.right; top: top.bottom; bottom: parent.bottom }
-            visible: Catalog.ready || win.here.page === "installed"
+            visible: Catalog.ready || ["installed", "native", "nativeGame"].includes(win.here.page)
             readonly property var key: win.here
-            source: ({ home: "HomePage.qml", list: "ListPage.qml", app: "DetailPage.qml", installed: "InstalledPage.qml" })[win.here.page]
+            source: ({ home: "HomePage.qml", list: "ListPage.qml", app: "DetailPage.qml", installed: "InstalledPage.qml", native: "NativePage.qml", nativeGame: "NativeDetail.qml" })[win.here.page]
             onLoaded: { item.market = win; item.at = Qt.binding(() => win.here); rise.restart(); }
             NumberAnimation { id: rise; target: body; property: "opacity"; from: Theme.med ? 0 : 1; to: 1; duration: Theme.med }
         }

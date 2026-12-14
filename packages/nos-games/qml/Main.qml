@@ -279,6 +279,7 @@ Window {
                         if (!g) return "";
                         if (g.source === "steam") return "From Steam. Steam opens to start it.";
                         if (g.source === "heroic") return "From Heroic. Heroic opens to start it.";
+                        if (g.native) return "From nOS Native in the Market. " + (g.text ?? "") + (g.note ? "\n\n" + g.note : "");
                         if (g.source === "nos") return "Comes with nOS. " + (g.text ?? "");
                         if (g.missing) return "Its file isn't there any more: " + g.path;
                         const hours = Math.floor((g.seconds ?? 0) / 3600), mins = Math.round(((g.seconds ?? 0) % 3600) / 60);

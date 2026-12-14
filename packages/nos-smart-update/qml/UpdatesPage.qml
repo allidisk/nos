@@ -218,7 +218,7 @@ Flickable {
             glyph: "store"
             tile: "#cbb8ff"
             title: System.apps ? System.apps + (System.apps === 1 ? " app has" : " apps have") + " an update" : "Apps are up to date"
-            line: "Apps you got from the Market."
+            line: "Apps and games you got from the Market."
             action: PillButton { visible: System.apps > 0 || System.appsBusy; face: Theme.well; strong: true; enabled: !System.appsBusy; text: System.appsBusy ? "Updating" : "Update apps"; glyph: "download"; onClicked: { Sound.play("tap"); System.updateApps(); } }
         }
 

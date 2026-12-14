@@ -16,7 +16,7 @@ nOS looks for updates once a day and says when there are some. Open Smart Update
 - **nOS**: the system itself and the programs that come with it.
 - **Graphics**: the right drivers for your graphics card.
 - **Firmware**: updates from the makers of the computer, disks, docks and mice. Keep the computer plugged in while it updates.
-- **Apps**: the apps you got from the [Market](help:market).
+- **Apps**: the apps and games you got from the [Market](help:market).
 
 Some updates need a restart to finish. Until then, some things use the old parts.
 

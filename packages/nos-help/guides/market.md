@@ -5,9 +5,9 @@ icon: org.nos.Market
 app: org.nos.Market
 open: nos-market
 button: Open the Market
-words: install apps get download store flathub remove uninstall programs software
+words: native games bingit hockey steam install apps get download store flathub remove uninstall programs software
 ---
-The Market is where you find and install new apps. They come from Flathub, where thousands of apps for Linux are kept.
+The Market is where you find and install new apps. Most come from Flathub, where thousands of apps for Linux are kept.
 
 ## Installing an app
 
@@ -23,6 +23,15 @@ The Market is where you find and install new apps. They come from Flathub, where
 
 [nOS Smart Update](help:updates) also keeps them up to date, along with nOS itself.
 
-## Games
+## nOS Native
+
+**nOS Native** has games that run on nOS as they are. They come straight from their makers, not from Flathub. None of them come with nOS: press **Download** to get one from its maker's GitHub page, and it shows up on Home and in the [Game Manager](help:games) by itself.
+
+- A game's page says if it needs anything else. **Bingit Hockey** needs Steam for online multiplayer: install Steam, sign in, and leave it open while you play. Without it there is local play, with controllers on one screen, and the tutorial.
+- **Update** shows up when its maker puts out a new version. Close the game first. Some games can also update themselves.
+- These games don't run in a box of their own, so they can reach your files, like games from Steam.
+- **Remove** takes the game away, but leaves anything you added to its folder, such as mods.
+
+## Steam and Heroic
 
 Steam and Heroic are in the [Game Manager](help:games), which installs Steam the nOS way.

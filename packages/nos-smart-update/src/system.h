@@ -29,7 +29,7 @@ class System : public QObject {
     Q_PROPERTY(QVariantList firmware READ firmware NOTIFY firmwareChanged)   // devices with newer firmware
     Q_PROPERTY(bool firmwareLooked READ firmwareLooked NOTIFY firmwareChanged)
     Q_PROPERTY(QString firmwareBusy READ firmwareBusy NOTIFY firmwareChanged)  // the device being updated
-    Q_PROPERTY(int apps READ apps NOTIFY appsChanged)                // apps from Flathub with updates
+    Q_PROPERTY(int apps READ apps NOTIFY appsChanged)                // apps and games from the Market with updates
     Q_PROPERTY(bool appsBusy READ appsBusy NOTIFY appsChanged)
 public:
     explicit System(QObject *parent = nullptr) : QObject(parent) {
@@ -87,21 +87,38 @@ public:
         connect(&m_fw, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) { if (e == QProcess::FailedToStart) { m_fwLooked = true; m_fwBusy.clear(); Q_EMIT firmwareChanged(); } });
         connect(&m_flat, &QProcess::finished, this, [this](int code) {
             if (m_flatUpdating) {
-                m_flatUpdating = false;
-                Q_EMIT finished(QStringLiteral("apps"), code == 0, code == 0 ? QString() : QString::fromUtf8(m_flat.readAllStandardError()).trimmed().section(QLatin1Char('\n'), -1));
-                m_apps = code == 0 ? 0 : m_apps;
+                m_flatError = code == 0 ? QString() : QString::fromUtf8(m_flat.readAllStandardError()).trimmed().section(QLatin1Char('\n'), -1);
+                if (code != 0 && m_flatError.isEmpty()) m_flatError = QStringLiteral("The apps couldn't be updated.");
+                if (code == 0) m_flats = 0;
+                updateNative();
+                return;
             } else {
-                m_apps = QString::fromUtf8(m_flat.readAllStandardOutput()).split(QLatin1Char('\n'), Qt::SkipEmptyParts).size();
+                m_flats = QString::fromUtf8(m_flat.readAllStandardOutput()).split(QLatin1Char('\n'), Qt::SkipEmptyParts).size();
             }
             Q_EMIT appsChanged();
         });
+        // Games under nOS Native in the Market, which come from their makers.
+        connect(&m_native, &QProcess::finished, this, [this] {
+            const QByteArray said = m_native.readAllStandardOutput().trimmed();
+            const QJsonObject o = QJsonDocument::fromJson(said.mid(said.lastIndexOf('\n') + 1)).object();
+            if (m_flatUpdating) {
+                const bool ok = o[QStringLiteral("ok")].toBool();
+                if (ok) m_natives = 0;
+                appsDone(m_flatError.isEmpty() && ok, !m_flatError.isEmpty() ? m_flatError : o[QStringLiteral("error")].toString());
+                return;
+            }
+            m_natives = 0;
+            for (const auto &g : o[QStringLiteral("games")].toArray()) m_natives += g.toObject()[QStringLiteral("update")].toBool();
+            Q_EMIT appsChanged();
+        });
+        connect(&m_native, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) { if (e == QProcess::FailedToStart && m_flatUpdating) appsDone(false, QStringLiteral("The games couldn't be updated.")); });
         m_poll.setInterval(700);
         connect(&m_poll, &QTimer::timeout, this, [this] { readJob(); });
         m_poll.start();
         readSnapshots();
         readJob();
     }
-    ~System() override { m_check.disconnect(); m_do.disconnect(); m_fw.disconnect(); m_flat.disconnect(); if (m_check.state() != QProcess::NotRunning) { m_check.kill(); m_check.waitForFinished(500); } }
+    ~System() override { m_check.disconnect(); m_do.disconnect(); m_fw.disconnect(); m_flat.disconnect(); m_native.disconnect(); if (m_check.state() != QProcess::NotRunning) { m_check.kill(); m_check.waitForFinished(500); } }
     bool installed() const { return QFile::exists(QStringLiteral("/etc/nos/boot.json")) && QFile::exists(QStringLiteral("/usr/lib/nos/system")); }
     QString trying() const { return m_trying; }
     QVariantList updates() const { return m_updates; }
@@ -116,7 +133,7 @@ public:
     QVariantList firmware() const { return m_firmware; }
     bool firmwareLooked() const { return m_fwLooked; }
     QString firmwareBusy() const { return m_fwBusy; }
-    int apps() const { return m_apps; }
+    int apps() const { return m_flats + m_natives; }
     bool appsBusy() const { return m_flatUpdating; }
     // Device firmware comes from the makers, through LVFS. Asked for separately: it is slow and not always there.
     Q_INVOKABLE void lookFirmware() {
@@ -132,11 +149,12 @@ public:
         m_fw.start(QStringLiteral("fwupdmgr"), {QStringLiteral("update"), id, QStringLiteral("--assume-yes"), QStringLiteral("--no-reboot-check"), QStringLiteral("--no-unreported-check")});
     }
     Q_INVOKABLE void lookApps() {
-        if (m_flat.state() != QProcess::NotRunning) return;
+        if (m_flat.state() != QProcess::NotRunning || m_flatUpdating) return;
+        if (m_native.state() == QProcess::NotRunning) m_native.start(QStringLiteral("/usr/lib/nos/native"), {QStringLiteral("list"), QStringLiteral("--look")});
         m_flat.start(QStringLiteral("flatpak"), {QStringLiteral("remote-ls"), QStringLiteral("--user"), QStringLiteral("--updates"), QStringLiteral("--columns=application")});
     }
     Q_INVOKABLE void updateApps() {
-        if (m_flat.state() != QProcess::NotRunning) return;
+        if (m_flat.state() != QProcess::NotRunning || m_native.state() != QProcess::NotRunning || m_flatUpdating) return;
         m_flatUpdating = true;
         Q_EMIT appsChanged();
         m_flat.start(QStringLiteral("flatpak"), {QStringLiteral("update"), QStringLiteral("--user"), QStringLiteral("--assumeyes"), QStringLiteral("--noninteractive")});
@@ -172,6 +190,15 @@ Q_SIGNALS:
     void firmwareChanged();
     void appsChanged();
 private:
+    void updateNative() {
+        if (!m_natives) { appsDone(m_flatError.isEmpty(), m_flatError); return; }
+        m_native.start(QStringLiteral("/usr/lib/nos/native"), {QStringLiteral("update-all")});
+    }
+    void appsDone(bool ok, const QString &why) {
+        m_flatUpdating = false;
+        Q_EMIT finished(QStringLiteral("apps"), ok, why);
+        Q_EMIT appsChanged();
+    }
     void readJob() {
         QFile f(QStringLiteral("/run/nos/update.json"));
         const QVariantMap j = f.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(f.readAll()).object().toVariantMap() : QVariantMap();
@@ -192,11 +219,12 @@ private:
         m_snaps = out;
         Q_EMIT snapshotsChanged();
     }
-    QProcess m_check, m_do, m_fw, m_flat;
+    QProcess m_check, m_do, m_fw, m_flat, m_native;
+    QString m_flatError;
     QVariantMap m_found;
     QVariantList m_firmware;
     QString m_fwBusy;
-    int m_fwStep = 0, m_apps = 0;
+    int m_fwStep = 0, m_flats = 0, m_natives = 0;
     bool m_fwLooked = false, m_flatUpdating = false;
     QTimer m_poll;
     QVariantList m_updates, m_snaps;

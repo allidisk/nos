@@ -6,7 +6,8 @@ Item {
     id: page
     property var market
     property var at: ({})
-    readonly property var apps: !Catalog.ready ? [] : at.query !== undefined ? Catalog.search(at.query) : Catalog.inCategory(at.ids ?? [])
+    readonly property var ours: at.query === undefined ? [] : Native.search(at.query).map(g => ({ id: g.id, name: g.name, summary: g.summary, icon: "file:///usr/share/icons/hicolor/256x256/apps/" + g.id + ".png", native: true }))
+    readonly property var apps: !Catalog.ready ? [] : at.query !== undefined ? ours.concat(Catalog.search(at.query)) : Catalog.inCategory(at.ids ?? [])
     onAppsChanged: grid.positionViewAtBeginning()
     Label { id: head; x: 24; y: 4; text: page.at.query !== undefined ? (page.apps.length ? "Found for \"" + page.at.query + "\"" : "Nothing called \"" + page.at.query + "\"") : (page.at.title ?? ""); width: parent.width - 48; font.pixelSize: 24; font.weight: Font.Black }
     GridView {

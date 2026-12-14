@@ -1,0 +1,280 @@
+#!/usr/bin/env python3
+"""The games under nOS Native in the Market: from their makers' own GitHub releases, for this person only, no password needed.
+Which games there are is in games.json, which comes with nOS.
+
+  native list [--look]     every game, as JSON. --look asks GitHub for new versions first
+  native install ID        also update ID. Says how far it is as lines of JSON
+  native update-all
+  native remove ID         leaves what you added yourself, such as mods
+"""
+import fcntl, hashlib, json, os, pathlib, re, shutil, signal, subprocess, sys, tarfile, tempfile, time, urllib.error, urllib.request
+
+P = pathlib.Path
+BOOK = P(os.environ.get("NOS_NATIVE_BOOK", "/usr/share/nos/native/games.json"))
+DATA = P(os.environ.get("XDG_DATA_HOME") or P.home() / ".local/share")
+HOME, APPS = DATA / "nos/native", DATA / "applications"
+CACHE = P(os.environ.get("XDG_CACHE_HOME") or P.home() / ".cache") / "nos/native.json"
+NUMBERS = re.compile(r"\d+(?:\.\d+)*")
+
+class Stop(Exception):
+    """Something to tell the person, in plain words."""
+
+def tell(**what):
+    print(json.dumps(what), flush=True)
+
+def read(path, default):
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError):
+        return default
+
+def write(path, text, mode=0o644):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    new = path.with_name(path.name + ".new")
+    new.write_text(text)
+    new.chmod(mode)
+    new.replace(path)
+
+def number(version):
+    """1.10 is newer than 1.9, and 1.0 is the same as 1."""
+    n = [int(x) for x in version.split(".")] if NUMBERS.fullmatch(version or "") else []
+    while n and n[-1] == 0:
+        n.pop()
+    return n
+
+GAMES = {g["id"]: g for g in read(BOOK, [])}
+
+def folder(g):
+    return HOME / g["id"].rsplit(".", 1)[-1]
+
+def entry(g):
+    return APPS / (g["id"] + ".desktop")
+
+def installed(g):
+    """The version that is here, or "". A game may have updated itself, so its own files are asked first."""
+    d = folder(g)
+    if not (d / g["run"]).is_file() or not entry(g).is_file():
+        return ""
+    v = g.get("version")
+    if v:
+        try:
+            with open(d / v["file"], errors="replace") as f:
+                m = re.search(v["find"], f.read(65536), re.M)
+            if m:
+                return m[1]
+        except OSError:
+            pass
+    return read(d / ".nos.json", {}).get("version") or "?"
+
+def look(g):
+    """The newest release that has this game's Linux file. Not every release has one."""
+    req = urllib.request.Request(f"https://api.github.com/repos/{g['repo']}/releases?per_page=30",
+                                 headers={"User-Agent": "nOS-Market", "Accept": "application/vnd.github+json"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        releases = json.load(r)
+    best = None
+    for rel in releases:
+        version = rel["tag_name"].removeprefix("v")
+        file = next((a for a in rel["assets"] if a["name"] == g["asset"]), None)
+        if rel["draft"] or rel["prerelease"] or not file or not number(version):
+            continue
+        if not best or number(version) > number(best["version"]):
+            notes = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", rel.get("body") or "")
+            best = {"version": version, "url": file["browser_download_url"], "size": file["size"], "digest": file.get("digest") or "",
+                    "date": rel["published_at"][:10], "notes": re.sub(r"\A\s*#[^\n]*\n+", "", notes).strip()[:6000]}
+    return best
+
+def latest(fresh):
+    """What GitHub last said, kept for a while: it answers only so many questions an hour."""
+    kept, online = read(CACHE, {}), True
+    if fresh:
+        for g in GAMES.values():
+            old = kept.get(g["id"], {})
+            if 0 <= time.time() - old.get("at", 0) < 300 and old.get("version"):
+                continue
+            try:
+                new = look(g)
+                if new:
+                    kept[g["id"]] = {**new, "at": int(time.time())}
+            except (OSError, ValueError, KeyError, TypeError):
+                online = False
+        write(CACHE, json.dumps(kept))
+    return kept, online
+
+def listing(fresh):
+    kept, online = latest(fresh)
+    out = []
+    for g in GAMES.values():
+        new, have = kept.get(g["id"], {}), installed(g)
+        out.append({"id": g["id"], "name": g["name"], "maker": g.get("maker", ""), "summary": g["summary"], "description": g["description"],
+                    "words": g.get("words", ""), "steam": g.get("steam", ""), "home": "https://github.com/" + g["repo"],
+                    "installed": bool(have), "version": "" if have == "?" else have, "latest": new.get("version", ""), "size": new.get("size", 0),
+                    "date": new.get("date", ""), "notes": new.get("notes", ""),
+                    "update": bool(have) and number(new.get("version", "")) > number(have)})
+    # Only the Steam on this computer counts: a boxed one can't talk to games outside its box.
+    return {"games": out, "online": online, "steam": shutil.which("steam") is not None}
+
+def running(d):
+    for p in P("/proc").glob("[0-9]*/exe"):
+        try:
+            if P(os.readlink(p)).is_relative_to(d):
+                return True
+        except OSError:
+            pass
+    return False
+
+def fetch(g, new, to, share):
+    if not new["url"].startswith(f"https://github.com/{g['repo']}/releases/download/"):
+        raise Stop("The download isn't where it should be, so it was left alone.")
+    if not re.fullmatch(r"sha256:[0-9a-f]{64}", new["digest"]):
+        raise Stop("GitHub gave no checksum for the download, so it can't be checked. Nothing was changed.")
+    check, got, said = hashlib.sha256(), 0, -1
+    req = urllib.request.Request(new["url"], headers={"User-Agent": "nOS-Market"})
+    with urllib.request.urlopen(req, timeout=30) as r, open(to, "wb") as f:
+        while block := r.read(1 << 18):
+            got += len(block)
+            if got > new["size"]:
+                break
+            check.update(block)
+            f.write(block)
+            pct = int(got / new["size"] * 90)
+            if pct != said:
+                said = pct
+                share(pct)
+    if got != new["size"] or "sha256:" + check.hexdigest() != new["digest"]:
+        raise Stop("The download came through damaged. Nothing was changed. Try again.")
+
+def unpack(file, to, strip):
+    """Only plain files and folders, and only inside the game's own folder."""
+    names = []
+    with tarfile.open(file) as t:
+        for m in t:
+            parts = P(m.name).parts
+            if m.name.startswith("/") or ".." in parts:
+                raise Stop("The download has files that don't belong in a game. Nothing was changed.")
+            parts = parts[strip:]
+            if not parts or m.isdir():
+                continue
+            if not m.isfile():
+                raise Stop("The download has files that don't belong in a game. Nothing was changed.")
+            out = to.joinpath(*parts)
+            out.parent.mkdir(parents=True, exist_ok=True)
+            with t.extractfile(m) as src, open(out, "wb") as dst:
+                shutil.copyfileobj(src, dst)
+            out.chmod(0o755 if m.mode & 0o100 else 0o644)
+            names.append("/".join(parts))
+    return names
+
+def came_with(g):
+    """The game's files, and those it writes for itself. games.json names these under "own"."""
+    return read(folder(g) / ".nos.json", {}).get("files", []) + g.get("own", []) + [".nos.json"]
+
+def extras(g):
+    """What was added to a game's folder by the person playing it."""
+    d, came = folder(g), set(came_with(g))
+    return [f.relative_to(d) for f in d.rglob("*") if (f.is_file() or f.is_symlink()) and f.relative_to(d).as_posix() not in came]
+
+def launcher(g):
+    d = folder(g)
+    share = BOOK.parent / g["id"]
+    write(entry(g), "\n".join([
+        "[Desktop Entry]", "Type=Application", f"Name={g['name']}", "GenericName=Game", f"Comment={g['summary']}",
+        f"Exec={d / g['run']}", f"Path={d}", f"Icon={g['id']}", "Categories=Game;", f"StartupWMClass={g.get('window', g['name'])}",
+        "X-Nos-Native=true", f"X-Nos-Note={g.get('steam', '')}", f"X-Nos-Cover={share / 'cover.png'}", f"X-Nos-Header={share / 'header.png'}", ""]))
+
+def install(g, share):
+    new = latest(True)[0].get(g["id"])
+    if not new:
+        raise Stop("Can't reach GitHub. Is the internet connected?")
+    d, have = folder(g), installed(g)
+    if have and have != "?" and number(new["version"]) <= number(have):
+        return
+    if running(d):
+        raise Stop(f"{g['name']} is open. Close it first.")
+    if shutil.disk_usage(HOME).free < new["size"] * 6 + (200 << 20):
+        raise Stop("Not enough free space.")
+    with tempfile.TemporaryDirectory(prefix=".tmp-", dir=HOME) as t:
+        t = P(t)
+        fetch(g, new, t / "download", share)
+        names = unpack(t / "download", t / "game", g.get("strip", 0))
+        if g["run"] not in names:
+            raise Stop("The download doesn't have the game in it. Nothing was changed.")
+        share(95)
+        if running(d):
+            raise Stop(f"{g['name']} is open. Close it first.")
+        # From here it is quick, and must not be cut off half way.
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        if d.is_dir():
+            for f in extras(g):
+                to = t / "game" / f
+                if not os.path.lexists(to):
+                    try:
+                        to.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copy2(d / f, to, follow_symlinks=False)
+                    except OSError as e:
+                        raise Stop(f"Couldn't keep {f}, so nothing was changed. ({e.strerror})")
+            (t / "game/.nos.json").write_text(json.dumps({"version": new["version"], "files": names}))
+            d.rename(t / "old")
+            try:
+                (t / "game").rename(d)
+            except OSError:
+                (t / "old").rename(d)
+                raise
+        else:
+            (t / "game/.nos.json").write_text(json.dumps({"version": new["version"], "files": names}))
+            (t / "game").rename(d)
+        launcher(g)
+    share(100)
+
+def remove(g):
+    d = folder(g)
+    if running(d):
+        raise Stop(f"{g['name']} is open. Close it first.")
+    entry(g).unlink(missing_ok=True)
+    for name in came_with(g):
+        f = d / name
+        if ".." not in P(name).parts and not P(name).is_absolute():
+            f.unlink(missing_ok=True)
+    for sub in sorted((x for x in d.rglob("*") if x.is_dir() and not x.is_symlink()), reverse=True) + [d]:
+        try:
+            sub.rmdir()         # only goes if nothing of yours is in it
+        except OSError:
+            pass
+
+def main(args):
+    what = args[0] if args else ""
+    if what == "list":
+        tell(**listing("--look" in args))
+        return 0
+    if what not in ("install", "update", "update-all", "remove") or (what != "update-all" and (len(args) < 2 or args[1] not in GAMES)):
+        print(__doc__, file=sys.stderr)
+        return 2
+    HOME.mkdir(parents=True, exist_ok=True)
+    def stopped(*_):
+        raise SystemExit(143)
+    signal.signal(signal.SIGTERM, stopped)
+    with open(HOME / ".lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        for left in HOME.glob(".tmp-*"):        # from one that was cut off
+            shutil.rmtree(left, ignore_errors=True)
+        try:
+            if what == "remove":
+                remove(GAMES[args[1]])
+            elif what == "update-all":
+                todo = [GAMES[g["id"]] for g in listing(True)["games"] if g["update"]]
+                for i, g in enumerate(todo):
+                    install(g, lambda p: tell(percent=int((i * 100 + p) / len(todo))))
+                    signal.signal(signal.SIGTERM, stopped)
+            else:
+                install(GAMES[args[1]], lambda p: tell(percent=p))
+            tell(ok=True)
+            return 0
+        except Stop as e:
+            tell(error=str(e))
+        except (urllib.error.URLError, TimeoutError, ConnectionError):
+            tell(error="The download stopped. Is the internet connected?")
+        except (OSError, tarfile.TarError, EOFError) as e:
+            tell(error=f"That didn't work: {getattr(e, 'strerror', None) or e}")
+    return 1
+
+sys.exit(main(sys.argv[1:]))

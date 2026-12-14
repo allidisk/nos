@@ -7,7 +7,7 @@ Names marked **open** need a decision before the app is built.
 |---|---|---|---|
 | Toadstool | File manager | done | Add: zip files, search in subfolders, phones, network folders (7) |
 | Settings | Settings | done | Includes a Bluetooth page for every kind of device (Quickshell.Bluetooth over BlueZ). Not tried with real Bluetooth yet: the VM has none |
-| nOS Market | Flathub frontend | done | Apps only; nOS itself updates in nOS Smart Update |
+| nOS Market | Flathub frontend, and nOS Native games | done | nOS itself updates in nOS Smart Update |
 | nOS Backup | Daily copies of everyone's files on another disk, plain folders | done (6c) | rsync with hard links; NTFS disks so Windows can open them |
 | nOS Repair | Rescue tools in Recovery | done (6c) | Snapshots, start-up, files, disk check, reinstall keeping files |
 | nOS Smart Update | Updates for nOS, drivers, device firmware (fwupd) and apps, with snapshots | done (6b) | nOS packages from GitHub releases, signed; see GITHUB.md |
@@ -190,3 +190,17 @@ character's movement, then commands.
 Step 1 (key and plain chat) was built 2026-12-14. Signing in now opens the keyring with the password just typed (PAM
 service `nos-login`, in nos-shell). Tested against a stand-in for Claude; `NOS_FAE_STAND_IN=http://127.0.0.1:<port>` points
 Fae at one, only on this same computer, and no real key is read or sent then.
+
+## nOS Native
+
+Games in nOS Market that come from their makers' own GitHub releases instead of Flathub. Built 2026-12-14; the first is
+Bingit Hockey (`allidisk/bingit-hockey-builds`).
+
+- **The list** is `packages/nos-market/native/games.json`. A new game is a new entry there, plus a folder named after its id
+  with `cover.png` (600x900), `header.png` (1200x500) and `icon.png` (256x256). The id starts with `org.nos.native.`.
+- **The work** is done by `/usr/lib/nos/native` (list, install, update-all, remove), for nOS Market and Smart Update both.
+  It takes the newest release that has the named file, and refuses it unless it matches the checksum GitHub gives.
+- **Games live in** `~/.local/share/nos/native/`, so no password is needed and a game can update itself. The version is read
+  from the game's own files for that reason. Updating and removing keep what the player added, such as mods.
+- **Game Manager and Home** find them through the desktop file the installer writes (`org.nos.*`, category Game).
+- A game's `steam` line is shown on its page and in Game Manager. Only Steam installed on the computer counts, not Flathub's.
