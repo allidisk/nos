@@ -193,8 +193,8 @@ Fae at one, only on this same computer, and no real key is read or sent then.
 
 ## nOS Native
 
-Games in nOS Market that come from their makers' own GitHub releases instead of Flathub. Built 2026-12-14; the first is
-Bingit Hockey (`allidisk/bingit-hockey-builds`).
+Games in nOS Market that come from their makers' own GitHub releases instead of Flathub. Built 2026-12-14; it has
+Bingit Hockey (`allidisk/bingit-hockey-builds`) and Arena Cards (`allidisk/arena-cards-builds`).
 
 - **The list** is `packages/nos-market/native/games.json`. A new game is a new entry there, plus a folder named after its id
   with `cover.png` (600x900), `header.png` (1200x500) and `icon.png` (256x256). The id starts with `org.nos.native.`.
@@ -207,5 +207,6 @@ Bingit Hockey (`allidisk/bingit-hockey-builds`).
   `native play ID` follows it. Steam's copy is found by `steam_app` in games.json, or by its name while that is empty.
 - **Achievements** are written by the game to `~/.local/share/nos/achievements/<id>.json`. Godot games use
   `docs/bingit-hockey/nos_achievements.gd`.
-- `online` is the line about who you can play with.
+- `online` is the line about who you can play with. `version.end` reads the version from that many bytes at the end of a file,
+  for Godot games with everything in one file. `notes_end` cuts the release notes off where download instructions start.
 - A game's `steam` line is shown on its page and in Game Manager. Only Steam installed on the computer counts, not Flathub's.

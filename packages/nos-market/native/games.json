@@ -16,5 +16,24 @@
     "steam": "Online multiplayer needs Steam. Install it, sign in, and leave it open while you play. Without it there is local play and the tutorial.",
     "online": "Online, this version plays with other people on nOS, and with the Windows and Mac versions from GitHub. It can't play with the Steam version.",
     "words": "hockey bingit flintdisk ice puck skater sport multiplayer online steam cards"
+  },
+  {
+    "id": "org.nos.native.ArenaCards",
+    "name": "Arena Cards",
+    "maker": "Flintdisk Games",
+    "summary": "A fast arena shooter where cards change your gun and how you move.",
+    "description": "Win a round, and everyone else picks a card that changes their gun or how they move. Turn your pistol into a shotgun, curve your bullets, or swing in on a grappling hook. First to 5 round wins takes the match.\n\nPlay free for all or in teams, vote for the next map between rounds, and let bots fill the empty spots. There is also a test room to practice against bots by yourself.",
+    "steam_app": "",
+    "repo": "allidisk/arena-cards-builds",
+    "asset": "ArenaCards-Linux.tar.gz",
+    "strip": 1,
+    "run": "ArenaCards.x86_64",
+    "window": "Arena Cards",
+    "notes_end": "^Download ArenaCards",
+    "own": ["_update/*", "_write_test.tmp"],
+    "version": {"file": "ArenaCards.x86_64", "end": 4194304, "find": "application/config/version[\\s\\S]{12}([0-9]+(?:\\.[0-9]+)+)"},
+    "steam": "Online multiplayer needs Steam. Install it, sign in, and leave it open while you play. Without it you can play with others on your network, or practice against bots.",
+    "online": "You can play with people on nOS, Windows and Mac, as long as everyone has the same version. Each player needs their own computer: sharing one screen isn't in the game yet.",
+    "words": "arena cards flintdisk shooter fps guns bots multiplayer online lan steam"
   }
 ]

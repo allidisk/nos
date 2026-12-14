@@ -59,8 +59,10 @@ def installed(g):
     v = g.get("version")
     if v:
         try:
-            with open(d / v["file"], errors="replace") as f:
-                m = re.search(v["find"], f.read(65536), re.M)
+            with open(d / v["file"], "rb") as f:
+                if "end" in v:          # Godot keeps its project settings near the end of the game's one big file
+                    f.seek(max(0, os.fstat(f.fileno()).st_size - v["end"]))
+                m = re.search(v["find"], f.read(v.get("end", 65536)).decode("latin-1"), re.M)
             if m:
                 return m[1]
         except OSError:
@@ -81,6 +83,8 @@ def look(g):
             continue
         if not best or number(version) > number(best["version"]):
             notes = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", rel.get("body") or "")
+            if g.get("notes_end"):      # what follows is about downloading it by hand
+                notes = re.split(g["notes_end"], notes, maxsplit=1, flags=re.M)[0]
             best = {"version": version, "url": file["browser_download_url"], "size": file["size"], "digest": file.get("digest") or "",
                     "date": rel["published_at"][:10], "notes": re.sub(r"\A\s*#[^\n]*\n+", "", notes).strip()[:6000]}
     return best

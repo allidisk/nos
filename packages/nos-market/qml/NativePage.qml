@@ -28,7 +28,7 @@ Flickable {
             id: flow
             width: parent.width
             spacing: 16
-            readonly property int across: Math.max(1, Math.floor((width + 16) / 416))
+            readonly property int across: Math.max(1, Math.floor((width + 16) / 380))
             Repeater {
                 model: Native.games.map(g => g.id)
                 Press {
