@@ -4,6 +4,9 @@ dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XAUTHORITY 
   XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE XDG_MENU_PREFIX PLASMA_DEFAULT_SHELL \
   QT_QPA_PLATFORM QT_QUICK_CONTROLS_STYLE XCURSOR_THEME XCURSOR_SIZE
 
+# The keyring was opened at sign-in (see nos-login in /etc/pam.d); this tells it where our screen is.
+[ -x /usr/lib/pam_kwallet_init ] && /usr/lib/pam_kwallet_init &
+
 # The shell watches these for new apps, but only if they exist when it starts.
 mkdir -p "$HOME/.local/share/applications" "$HOME/.local/share/icons" "$HOME/.local/share/flatpak/exports/share/applications" "$HOME/.local/share/flatpak/exports/share/icons"
 

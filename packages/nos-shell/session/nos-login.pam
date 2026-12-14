@@ -1,0 +1,12 @@
+#%PAM-1.0
+# Signing in to nOS. The same as greetd's own file, and it opens the keyring (KWallet) with the password just
+# typed, so apps can keep keys there without asking again. The "-" lines are skipped if that module is missing,
+# and "optional" means they can never keep anyone out.
+
+auth       required     pam_securetty.so
+auth       requisite    pam_nologin.so
+auth       include      system-local-login
+-auth      optional     pam_kwallet5.so
+account    include      system-local-login
+session    include      system-local-login
+-session   optional     pam_kwallet5.so auto_start force_run

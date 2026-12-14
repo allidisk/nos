@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Fae
+GenericName=Assistant
+Comment=Ask a question or get a hand with nOS
+Exec=nos-fae
+Icon=org.nos.Fae
+Categories=Utility;
+Keywords=assistant;ask;question;chat;help;claude;ai;
+StartupWMClass=org.nos.Fae

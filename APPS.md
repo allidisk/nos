@@ -39,7 +39,7 @@ Names marked **open** need a decision before the app is built.
 | nOS Help | Guides | done | packages/nos-help. 35 short guides in Markdown (usr/share/nos/help), each with a few header lines: group, the app ids it explains, icon or drawing, and a button that opens the app or Settings page. Start here (getting around, keys, controller), every app, games and controllers, your computer (Settings, people, printing, updates and snapshots, backup, System Monitor, installing), and when something goes wrong (stuck program, won't start, no internet, no sound). Search over titles, extra words and text, links between guides. Super+H opens the guide for the app in front; one Help window, which the shell brings forward. Written from each app's own code and checked against it; tried in the VM. A new app or change should update its guide |
 | Accessibility | A page in Settings | done | PageAccess.qml and Access (Nos.System) in nos-settings; Settings.contrast and Theme.strong in nos-shell; /usr/lib/nos/screen-reader. Stronger contrast (every nOS app, live), size of everything (screen scale, with Keep it), pointer size (kcminputrc, KWin told through KGlobalSettings; the size also goes to XCURSOR_SIZE at sign-in), color filter for red and green or blue and yellow (KWin colorblindnesscorrection), zoom (KWin, Super+= / Super+- / Super+0, already on), Motion, one key at a time, hold keys to type, ignore quick repeats (KWin, kaccessrc), and the Orca screen reader (orca and espeak-ng in nos-shell; on at sign-in if left on; Super+Alt+S). Tried in the VM; the live pointer size change could not be seen in the VM screenshots. nOS apps give Orca only what Qt Quick gives by default (labels for text, not every button). Also Mouse acceleration (on or off, mice only, per mouse in KWin; a mouse plugged in later starts with it on) in Keyboard and mouse |
 | nOS Mail | Email | 11 | |
-| Fae | Assistant, answers and helps around nOS, with Claude (Anthropic API) behind it | 11 | The user's own Anthropic API key, kept in the system keyring and never in files or logs. Inspired by a fairy guide, but its look, sound and lines are our own: no glowing winged orb, no "Hey, listen", nothing that reads as Navi. Asks before doing anything to the system |
+| Fae | Assistant, answers and helps around nOS, with Claude (Anthropic API) behind it | 11 | Started 2026-12-14. See "Fae" below |
 
 ## Rules for these apps
 
@@ -160,3 +160,33 @@ jumping, no red and blue spaces, no villain who steals, no familiar boards.
   app id `org.nos.StickerScramble`, listed in Game Manager as one of your games.
 
 Order: the board and turns with cards and stickers, then computer players, then the minigames, then menus and polish.
+
+## Fae
+
+Decided 2026-12-14. An assistant that answers and helps around nOS, with Claude behind it. Started ahead of milestone 11.
+
+- **Look.** Buttercup: a tiny glowing yellow fairy with petal wings, a flower skirt and a leaf cap. Never a bare ball of
+  light with wings, which is too close to a well-known game's fairies. No borrowed lines or sounds either.
+- **Where.** A panel that slides in over the desktop from a shortcut, and an app window in Home. Both show the same
+  conversation.
+- **What it may do.** Three kinds of action, and nOS decides which is which, never the model:
+  - Look (no asking): read the nOS Help guides, the list of installed apps, and the state of sound, network, disks
+    and updates. Open an app, a Settings page or a guide.
+  - Change (asks each time): everyday settings such as sound, brightness and theme, and installing or removing an app.
+  - Fix (asks each time, showing the exact command): run a command. Anything needing a password goes through nOS's own
+    password prompt, which Fae never sees.
+- **Private.** Files are read only when the user hands them over. The panel shows what Fae looked at. Text Fae reads from
+  files, logs or programs is information, never instructions.
+- **Key.** The user's own Anthropic API key, typed into Fae's settings and kept in the system keyring (KWallet through
+  libsecret). Never in files, logs, command lines or error messages. Usage is billed to their API account, apart from
+  any Claude plan, so Fae shows what each conversation has cost.
+- **Model.** Picked in Fae's settings: Opus 5.5 (the default), Sonnet 5.5 or Haiku 5.5.
+- **Built with** Qt and C++, calling the Messages API over HTTPS with streaming, since there is no official C++ library.
+  The loop runs on this computer, so every action can stop and wait for a yes. Package `nos-fae`, app id `org.nos.Fae`.
+
+Order: key and plain chat in the window, then looking things up, then changes with approval, then the panel and the
+character's movement, then commands.
+
+Step 1 (key and plain chat) was built 2026-12-14. Signing in now opens the keyring with the password just typed (PAM
+service `nos-login`, in nos-shell). Tested against a stand-in for Claude; `NOS_FAE_STAND_IN=http://127.0.0.1:<port>` points
+Fae at one, only on this same computer, and no real key is read or sent then.

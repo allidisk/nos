@@ -8,7 +8,7 @@ depends=(quickshell kwin aurorae kglobalaccel kservice layer-shell-qt qt6-waylan
          ttf-nunito ttf-dejavu breeze-icons breeze-cursors foot
          greetd greetd-agreety kscreenlocker libplasma plymouth
          pipewire pipewire-audio pipewire-pulse wireplumber rtkit upower xorg-xwayland networkmanager polkit libkscreen gsettings-desktop-schemas glib2 dconf
-         orca espeak-ng)
+         orca espeak-ng kwallet kwallet-pam)
 makedepends=(cmake ninja extra-cmake-modules plasma-wayland-protocols python librsvg)
 backup=(etc/xdg/kwinrc etc/xdg/kscreenlockerrc etc/nos/greetd.toml)
 options=(!debug)
@@ -46,6 +46,7 @@ package() {
   install -Dm755 session/greeter "$pkgdir/usr/lib/nos/greeter"
   install -Dm644 session/greetd.toml -t "$pkgdir/etc/nos"
   install -Dm644 session/greetd.toml "$pkgdir/usr/share/nos/defaults/greetd.toml"
+  install -Dm644 session/nos-login.pam "$pkgdir/etc/pam.d/nos-login"
   install -Dm644 session/greetd-nos.conf "$pkgdir/usr/lib/systemd/system/greetd.service.d/nos.conf"
   install -Dm644 session/nos-tmpfiles.conf "$pkgdir/usr/lib/tmpfiles.d/nos.conf"
   install -Dm644 session/kscreenlockerrc session/plasmashellrc -t "$pkgdir/etc/xdg"

@@ -15,7 +15,7 @@ $isoDays = 30
 
 # Compiled against, or tied closely to, our own packages: a change means rebuild and retest.
 $watch = 'qt6-base', 'qt6-declarative', 'qt6-wayland', 'quickshell', 'kwin', 'aurorae', 'kscreenlocker', 'libplasma',
-  'kglobalaccel', 'kio', 'solid', 'kservice', 'greetd', 'plymouth', 'mkinitcpio', 'mkinitcpio-archiso'
+  'kglobalaccel', 'kio', 'solid', 'kservice', 'greetd', 'kwallet', 'kwallet-pam', 'plymouth', 'mkinitcpio', 'mkinitcpio-archiso'
 # Changes often. Only worth a notice when the series changes (7.3 to 7.4, 161 to 162).
 $series = @{ 'linux' = 2; 'systemd' = 1; 'mesa' = 2; 'firefox' = 1 }
 
