@@ -8,7 +8,7 @@ Which games there are is in games.json, which comes with nOS.
   native remove ID         leaves what you added yourself, such as mods
   native play ID           this version, or the one from Steam if that was picked in the Game Manager
 """
-import fcntl, hashlib, json, os, pathlib, re, shutil, signal, subprocess, sys, tarfile, tempfile, time, urllib.error, urllib.request
+import fcntl, fnmatch, hashlib, json, os, pathlib, re, shutil, signal, subprocess, sys, tarfile, tempfile, time, urllib.error, urllib.request
 
 P = pathlib.Path
 BOOK = P(os.environ.get("NOS_NATIVE_BOOK", "/usr/share/nos/native/games.json"))
@@ -129,6 +129,31 @@ def running(d):
             pass
     return False
 
+def updating(d):
+    """A game's own updater is a script that moves files in once the game has closed."""
+    for p in P("/proc").glob("[0-9]*/cmdline"):
+        try:
+            args = p.read_bytes().decode(errors="replace").split("\0")
+            if P(args[0]).name not in ("sh", "bash", "dash"):
+                continue
+            for a in args[1:]:
+                if a.endswith(".sh") and os.path.isfile(a) and os.path.getsize(a) < 1 << 20 and (P(a).is_relative_to(d) or str(d) in P(a).read_text(errors="replace")):
+                    return True
+        except OSError:
+            pass
+    return False
+
+def settled(g):
+    """Stops if the game is open. Its own updater gets a moment to finish."""
+    d = folder(g)
+    for _ in range(60):
+        if running(d):
+            raise Stop(f"{g['name']} is open. Close it first.")
+        if not updating(d):
+            return
+        time.sleep(0.5)
+    raise Stop(f"{g['name']} is updating itself. Try again in a moment.")
+
 def fetch(g, new, to, share):
     if not new["url"].startswith(f"https://github.com/{g['repo']}/releases/download/"):
         raise Stop("The download isn't where it should be, so it was left alone.")
@@ -172,8 +197,10 @@ def unpack(file, to, strip):
     return names
 
 def came_with(g):
-    """The game's files, and those it writes for itself. games.json names these under "own"."""
-    return read(folder(g) / ".nos.json", {}).get("files", []) + g.get("own", []) + [".nos.json"]
+    """The game's files, and those it writes for itself. games.json names these under "own", as patterns."""
+    d = folder(g)
+    own = [n for f in d.rglob("*") if not f.is_dir() for n in [f.relative_to(d).as_posix()] if any(fnmatch.fnmatchcase(n, o) for o in g.get("own", []))]
+    return read(d / ".nos.json", {}).get("files", []) + own + [".nos.json"]
 
 def extras(g):
     """What was added to a game's folder by the person playing it."""
@@ -217,11 +244,15 @@ def install(g, share):
     new = latest(True)[0].get(g["id"])
     if not new:
         raise Stop("Can't reach GitHub. Is the internet connected?")
-    d, have = folder(g), installed(g)
-    if have and have != "?" and number(new["version"]) <= number(have):
+    d = folder(g)
+    def current():
+        have = installed(g)
+        return bool(have) and have != "?" and number(new["version"]) <= number(have)
+    if current():
         return
-    if running(d):
-        raise Stop(f"{g['name']} is open. Close it first.")
+    settled(g)
+    if current():
+        return
     if shutil.disk_usage(HOME).free < new["size"] * 6 + (200 << 20):
         raise Stop("Not enough free space.")
     with tempfile.TemporaryDirectory(prefix=".tmp-", dir=HOME) as t:
@@ -231,8 +262,9 @@ def install(g, share):
         if g["run"] not in names:
             raise Stop("The download doesn't have the game in it. Nothing was changed.")
         share(95)
-        if running(d):
-            raise Stop(f"{g['name']} is open. Close it first.")
+        settled(g)
+        if current():           # it updated itself during the download
+            return
         # From here it is quick, and must not be cut off half way.
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
         if d.is_dir():
@@ -259,8 +291,7 @@ def install(g, share):
 
 def remove(g):
     d = folder(g)
-    if running(d):
-        raise Stop(f"{g['name']} is open. Close it first.")
+    settled(g)
     entry(g).unlink(missing_ok=True)
     for name in came_with(g):
         f = d / name

@@ -11,7 +11,7 @@
     "strip": 1,
     "run": "BingitHockey.x86_64",
     "window": "Bingit Hockey",
-    "own": ["update-result.txt"],
+    "own": ["update-result.txt", "update-pending.json", "update-install.sh", "*.update-new", "*.update-old"],
     "version": {"file": "Patch Notes.txt", "find": "^#\\s*v?([0-9]+(?:\\.[0-9]+)+)"},
     "steam": "Online multiplayer needs Steam. Install it, sign in, and leave it open while you play. Without it there is local play and the tutorial.",
     "online": "Online, this version plays with other people on nOS, and with the Windows and Mac versions from GitHub. It can't play with the Steam version.",
