@@ -203,4 +203,9 @@ Bingit Hockey (`allidisk/bingit-hockey-builds`).
 - **Games live in** `~/.local/share/nos/native/`, so no password is needed and a game can update itself. The version is read
   from the game's own files for that reason. Updating and removing keep what the player added, such as mods.
 - **Game Manager and Home** find them through the desktop file the installer writes (`org.nos.*`, category Game).
+- **The same game from Steam** is joined into one title by Game Manager, which keeps the pick in `~/.local/share/nos/games/versions.json`;
+  `native play ID` follows it. Steam's copy is found by `steam_app` in games.json, or by its name while that is empty.
+- **Achievements** are written by the game to `~/.local/share/nos/achievements/<id>.json`. Godot games use
+  `docs/bingit-hockey/nos_achievements.gd`.
+- `online` is the line about who you can play with.
 - A game's `steam` line is shown on its page and in Game Manager. Only Steam installed on the computer counts, not Flathub's.

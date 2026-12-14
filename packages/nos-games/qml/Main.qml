@@ -20,7 +20,7 @@ Window {
     onActiveChanged: if (active) Library.reload()
     Timer { interval: 15000; repeat: true; running: win.visible && Library.getting === ""; onTriggered: Library.reload() }
 
-    readonly property var shown: Library.games.filter(g => filter === "all" || g.source === filter)
+    readonly property var shown: Library.games.filter(g => filter === "all" || win.from(g, filter))
         .map(g => Object.assign({}, g, { playing: g.id === Library.playing }))
     readonly property var tabs: [
         { key: "all", text: "All" },
@@ -29,7 +29,9 @@ Window {
         { key: "nos", text: "nOS" },
         { key: "mine", text: "Yours" },
         { key: "emulator", text: "Emulators" }
-    ].filter(t => t.key === "all" || (t.key === "emulator" ? Library.emulators.length > 0 : Library.games.some(g => g.source === t.key)))
+    ].filter(t => t.key === "all" || (t.key === "emulator" ? Library.emulators.length > 0 : Library.games.some(g => win.from(g, t.key))))
+    // One that is here from nOS and from Steam belongs to both.
+    function from(g, key) { return g.source === key || (key === "steam" && !!g.twin); }
 
     function play(game) {
         if (game.missing) { toast.say("Its file isn't there any more. Was it moved?"); Sound.play("oops"); return; }
@@ -239,7 +241,7 @@ Window {
         Rectangle {
             anchors.centerIn: parent
             width: 640
-            height: 420
+            height: Math.max(420, about.height + 60)
             radius: Theme.rLarge
             color: Theme.card
             MouseArea { anchors.fill: parent; hoverEnabled: true }
@@ -254,6 +256,7 @@ Window {
                 onMore: {}
             }
             Column {
+                id: about
                 anchors { left: big.right; leftMargin: 26; right: parent.right; rightMargin: 28; top: parent.top; topMargin: 30 }
                 spacing: 12
                 readonly property bool mine: win.picked?.source === "mine"
@@ -279,6 +282,7 @@ Window {
                         if (!g) return "";
                         if (g.source === "steam") return "From Steam. Steam opens to start it.";
                         if (g.source === "heroic") return "From Heroic. Heroic opens to start it.";
+                        if (g.version === "steam") return "You have this from nOS Native and from Steam. Steam opens to start it.";
                         if (g.native) return "From nOS Native in the Market. " + (g.text ?? "") + (g.note ? "\n\n" + g.note : "");
                         if (g.source === "nos") return "Comes with nOS. " + (g.text ?? "");
                         if (g.missing) return "Its file isn't there any more: " + g.path;
@@ -289,11 +293,37 @@ Window {
                         return played + (Library.windowsGame(g.id) ? "Made for Windows, so it plays through Proton." : "Made for Linux.");
                     }
                 }
+                Column {
+                    visible: !!win.picked?.twin
+                    width: parent.width
+                    spacing: 6
+                    Label { text: "Version to play" }
+                    Row {
+                        spacing: 8
+                        Repeater {
+                            model: [{ key: "nos", text: "nOS" }, { key: "steam", text: "Steam" }]
+                            Press {
+                                id: kind
+                                required property var modelData
+                                readonly property bool on: win.picked?.version === modelData.key
+                                width: 92
+                                height: 40
+                                ringRadius: 20
+                                Accessible.name: modelData.text + " version"
+                                Accessible.checked: on
+                                onClicked: { Library.choose(win.picked.id, modelData.key); Sound.play("tap"); }
+                                Rectangle { anchors.fill: parent; radius: 20; color: kind.on ? Theme.a : Theme.well }
+                                Label { anchors.centerIn: parent; text: kind.modelData.text; color: kind.on ? Theme.onColor : Theme.ink }
+                            }
+                        }
+                    }
+                }
                 PillButton { glyph: "play"; text: win.picked?.playing ? "Playing" : "Play"; strong: true; enabled: !win.picked?.playing; onClicked: { sheet.visible = false; win.play(win.picked); } }
                 Flow {
                     width: parent.width
                     spacing: 8
                     PillButton { visible: parent.parent.mine; glyph: "picture"; text: "Pick a picture"; onClicked: pictures.openFile(Library.home() + "/Pictures", "A picture for " + win.picked.name) }
+                    PillButton { visible: (win.picked?.total ?? 0) > 0; glyph: "check"; text: "Achievements, " + (win.picked?.got ?? 0) + " of " + (win.picked?.total ?? 0); onClicked: trophies.open(win.picked) }
                     PillButton { glyph: "files"; text: "Its files"; onClicked: Library.showFiles(win.picked.id) }
                     PillButton {
                         readonly property var emu: win.picked?.emu ? Library.emulators.find(e => e.id === win.picked.emu) : null
@@ -321,6 +351,8 @@ Window {
             }
         }
     }
+
+    Trophies { id: trophies }
 
     // ---------- Proton for Windows games
     Rectangle {

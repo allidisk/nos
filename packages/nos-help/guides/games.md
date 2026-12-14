@@ -23,6 +23,9 @@ The Game Manager puts every game on this computer in one place: Steam games, Her
 
 Games from **nOS Native** in the [Market](help:market) show up here by themselves once installed, under **nOS**. If one needs Steam to play online, it says so when you click it.
 
+- **Two versions of one game**: if you have a game both from nOS Native and from Steam, it shows up once. Right-click it to pick which one to play. Game Manager and Home remember.
+- **Achievements**: some of these games show theirs here. Right-click the game, then **Achievements**.
+
 ## Games from elsewhere
 
 **Add a game** adds a game file:

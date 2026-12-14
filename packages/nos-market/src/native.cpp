@@ -106,13 +106,13 @@ void Native::cancel(const QString &id) {
     else m_queue.removeIf([&](const Job &j) { return j.id == id; });
     Q_EMIT jobsChanged();
 }
-// As its desktop file says, the same way the Game Manager starts it.
+// This version, also when the one from Steam was picked in the Game Manager: this is its page.
 void Native::open(const QString &id) {
     QFile f(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/applications/") + id + QStringLiteral(".desktop"));
     if (game(id).isEmpty() || !f.open(QIODevice::ReadOnly)) return;
     QString exec, dir;
     for (const QString &l : QString::fromUtf8(f.readAll()).split(u'\n')) {
-        if (l.startsWith(QLatin1String("Exec="))) exec = l.mid(5);
+        if (l.startsWith(QLatin1String("X-Nos-Run="))) exec = l.mid(10);
         if (l.startsWith(QLatin1String("Path="))) dir = l.mid(5);
     }
     if (exec.isEmpty() || !QProcess::startDetached(exec, {}, dir)) Q_EMIT done(QStringLiteral("open"), id, false, QStringLiteral("It couldn't start."));

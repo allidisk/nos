@@ -296,6 +296,7 @@ void Library::reload() {
     readSteam();
     readHeroic();
     readOurs();
+    joinVersions();
     readMine();
     readEmulators();
     std::sort(m_games.begin(), m_games.end(), [](const QVariant &a, const QVariant &b) {
@@ -436,7 +437,7 @@ void Library::readOurs() {
             m_games << QVariantMap{{QStringLiteral("id"), QStringLiteral("nos:") + f.completeBaseName()}, {QStringLiteral("name"), e.value(QStringLiteral("Name"), f.baseName())},
                                    {QStringLiteral("source"), QStringLiteral("nos")}, {QStringLiteral("text"), e.value(QStringLiteral("Comment"))},
                                    {QStringLiteral("art"), art}, {QStringLiteral("wide"), wide},
-                                   {QStringLiteral("exec"), e.value(QStringLiteral("Exec")).section(u' ', 0, 0)}, {QStringLiteral("dir"), e.value(QStringLiteral("Path"))},
+                                   {QStringLiteral("exec"), e.value(QStringLiteral("X-Nos-Run"), e.value(QStringLiteral("Exec")).section(u' ', 0, 0))}, {QStringLiteral("dir"), e.value(QStringLiteral("Path"))},
                                    {QStringLiteral("native"), e.value(QStringLiteral("X-Nos-Native")) == QLatin1String("true")}, {QStringLiteral("note"), e.value(QStringLiteral("X-Nos-Note"))}};
         }
     }
@@ -454,6 +455,90 @@ void Library::readMine() {
         g[QStringLiteral("missing")] = !QFileInfo::exists(g.value(QStringLiteral("path")).toString());
         m_games << g;
     }
+}
+
+// The list of nOS Native games comes with nOS Market. Until a game has its number there, Steam's is known by its name.
+void Library::joinVersions() {
+    const QJsonObject picked = json(dataDir() + QStringLiteral("/versions.json")).object();
+    auto at = [this](auto &&is) {
+        for (int i = 0; i < m_games.size(); i++) if (is(m_games[i].toMap())) return i;
+        return -1;
+    };
+    for (const auto &v : json(QStringLiteral("/usr/share/nos/native/games.json")).array()) {
+        const QJsonObject n = v.toObject();
+        const QString id = n.value(QStringLiteral("id")).toString(), app = n.value(QStringLiteral("steam_app")).toString(), name = n.value(QStringLiteral("name")).toString();
+        const int s = at([&](const QVariantMap &g) {
+            if (g.value(QStringLiteral("source")) != QLatin1String("steam")) return false;
+            return app.isEmpty() ? g.value(QStringLiteral("name")).toString().compare(name, Qt::CaseInsensitive) == 0 : g.value(QStringLiteral("id")).toString() == QStringLiteral("steam:") + app;
+        });
+        if (id.isEmpty() || s < 0) continue;
+        QVariantMap steam = m_games[s].toMap();
+        const int o = at([&](const QVariantMap &g) { return g.value(QStringLiteral("id")).toString() == QStringLiteral("nos:") + id; });
+        if (o < 0) { steam[QStringLiteral("trophies")] = id; m_games[s] = steam; continue; }
+        QVariantMap ours = m_games[o].toMap();
+        const bool onSteam = picked.value(id).toString() == steam.value(QStringLiteral("id")).toString();
+        ours[QStringLiteral("twin")] = steam.value(QStringLiteral("id"));
+        ours[QStringLiteral("version")] = onSteam ? QStringLiteral("steam") : QStringLiteral("nos");
+        ours[QStringLiteral("last")] = steam.value(QStringLiteral("last"));
+        if (onSteam) ours[QStringLiteral("dir")] = steam.value(QStringLiteral("dir"));
+        m_games[o] = ours;
+        m_games.removeAt(s);
+    }
+    for (auto &v : m_games) {
+        QVariantMap g = v.toMap();
+        const QJsonObject all = trophies(g);
+        if (all.isEmpty()) continue;
+        int got = 0;
+        for (const auto &a : all) got += a.toObject().value(QStringLiteral("unlocked")).toDouble() > 0;
+        g[QStringLiteral("got")] = got;
+        g[QStringLiteral("total")] = all.size();
+        v = g;
+    }
+}
+
+void Library::choose(const QString &id, const QString &version) {
+    const QVariantMap g = find(id);
+    if (g.value(QStringLiteral("twin")).toString().isEmpty()) return;
+    const QString file = dataDir() + QStringLiteral("/versions.json");
+    QJsonObject all = json(file).object();
+    if (version == QLatin1String("steam")) all.insert(id.mid(4), g.value(QStringLiteral("twin")).toString());
+    else all.remove(id.mid(4));
+    QDir().mkpath(dataDir());
+    QFile f(file);
+    if (f.open(QIODevice::WriteOnly)) f.write(QJsonDocument(all).toJson());
+    f.close();
+    reload();
+}
+
+// Games write these themselves; see docs/bingit-hockey/nos_achievements.gd.
+QJsonObject Library::trophies(const QVariantMap &g) const {
+    const QString id = g.value(QStringLiteral("source")) == QLatin1String("nos") ? g.value(QStringLiteral("id")).toString().mid(4) : g.value(QStringLiteral("trophies")).toString();
+    if (id.isEmpty() || id.contains(u'/')) return {};
+    const QJsonObject o = json(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/nos/achievements/") + id + QStringLiteral(".json")).object();
+    return o.value(QStringLiteral("format")).toInt() == 1 ? o.value(QStringLiteral("achievements")).toObject() : QJsonObject();
+}
+
+QVariantList Library::achievements(const QString &id) const {
+    const QString folder = QFileInfo(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/nos/achievements")).canonicalFilePath() + u'/';
+    QVariantList out;
+    for (const auto &v : trophies(find(id))) {
+        const QJsonObject a = v.toObject();
+        const qint64 when = a.value(QStringLiteral("unlocked")).toInteger();
+        const bool secret = when <= 0 && a.value(QStringLiteral("hidden")).toBool();
+        const QString icon = QFileInfo(a.value(QStringLiteral("icon")).toString()).canonicalFilePath();
+        out << QVariantMap{{QStringLiteral("name"), secret ? QStringLiteral("???") : a.value(QStringLiteral("name")).toString()},
+                           {QStringLiteral("description"), secret ? QStringLiteral("Hidden until you get it.") : a.value(QStringLiteral("description")).toString()},
+                           {QStringLiteral("unlocked"), when > 0}, {QStringLiteral("time"), when}, {QStringLiteral("secret"), secret},
+                           {QStringLiteral("when"), when > 0 ? QLocale().toString(QDateTime::fromSecsSinceEpoch(when).date(), QStringLiteral("MMMM d, yyyy")) : QString()},
+                           {QStringLiteral("progress"), a.value(QStringLiteral("progress")).toDouble()}, {QStringLiteral("goal"), secret ? 0 : a.value(QStringLiteral("goal")).toDouble()},
+                           {QStringLiteral("icon"), !secret && icon.startsWith(folder) ? fileUrl(icon) : QString()}};
+    }
+    std::stable_sort(out.begin(), out.end(), [](const QVariant &x, const QVariant &y) {
+        const auto a = x.toMap(), b = y.toMap();
+        const qint64 ta = a.value(QStringLiteral("time")).toLongLong(), tb = b.value(QStringLiteral("time")).toLongLong();
+        return ta != tb ? ta > tb : a.value(QStringLiteral("secret")).toBool() < b.value(QStringLiteral("secret")).toBool();
+    });
+    return out;
 }
 
 void Library::saveMine() const {
@@ -477,10 +562,10 @@ bool Library::windowsGame(const QString &id) const {
 QString Library::play(const QString &id) {
     const QVariantMap g = find(id);
     if (g.isEmpty()) return QStringLiteral("That game isn't here any more.");
-    const QString source = g.value(QStringLiteral("source")).toString();
-    if (source == QLatin1String("steam")) {
+    const QString source = g.value(QStringLiteral("source")).toString(), twin = g.value(QStringLiteral("version")) == QLatin1String("steam") ? g.value(QStringLiteral("twin")).toString() : QString();
+    if (source == QLatin1String("steam") || !twin.isEmpty()) {
         if (!m_steam) return QStringLiteral("Steam isn't installed.");
-        QDesktopServices::openUrl(QUrl(QStringLiteral("steam://rungameid/") + id.mid(6)));
+        QDesktopServices::openUrl(QUrl(QStringLiteral("steam://rungameid/") + (twin.isEmpty() ? id : twin).mid(6)));
         return {};
     }
     if (source == QLatin1String("heroic")) {

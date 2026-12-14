@@ -5,6 +5,7 @@
     "maker": "Flintdisk Games",
     "summary": "Fast, silly hockey with cards and 20 rinks. Play online, or together on one screen.",
     "description": "Skate, flick and score. Between rounds everyone picks cards that change how they play, then votes for the next rink, from the standard one to bowls, triangles and rinks with teleporters.\n\nPlay online in private and public games, take on Bingit Quest, or share one screen with up to four controllers. You can draw your own skater, and add your own skins and cards as mods.",
+    "steam_app": "",
     "repo": "allidisk/bingit-hockey-builds",
     "asset": "Bingit_Hockey_Linux.tar.gz",
     "strip": 1,
@@ -13,6 +14,7 @@
     "own": ["update-result.txt"],
     "version": {"file": "Patch Notes.txt", "find": "^#\\s*v?([0-9]+(?:\\.[0-9]+)+)"},
     "steam": "Online multiplayer needs Steam. Install it, sign in, and leave it open while you play. Without it there is local play and the tutorial.",
+    "online": "Online, this version plays with other people on nOS, and with the Windows and Mac versions from GitHub. It can't play with the Steam version.",
     "words": "hockey bingit flintdisk ice puck skater sport multiplayer online steam cards"
   }
 ]

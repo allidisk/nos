@@ -27,7 +27,7 @@ The Market is where you find and install new apps. Most come from Flathub, where
 
 **nOS Native** has games that run on nOS as they are. They come straight from their makers, not from Flathub. None of them come with nOS: press **Download** to get one from its maker's GitHub page, and it shows up on Home and in the [Game Manager](help:games) by itself.
 
-- A game's page says if it needs anything else. **Bingit Hockey** needs Steam for online multiplayer: install Steam, sign in, and leave it open while you play. Without it there is local play, with controllers on one screen, and the tutorial.
+- A game's page says if it needs anything else. **Bingit Hockey** needs Steam for online multiplayer: install Steam, sign in, and leave it open while you play. Without it there is local play, with controllers on one screen, and the tutorial. Online, it plays with other people on nOS and with the Windows and Mac versions from GitHub, but not with the Steam version.
 - **Update** shows up when its maker puts out a new version. Close the game first. Some games can also update themselves.
 - These games don't run in a box of their own, so they can reach your files, like games from Steam.
 - **Remove** takes the game away, but leaves anything you added to its folder, such as mods.

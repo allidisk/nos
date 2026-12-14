@@ -11,7 +11,7 @@ Press {
     signal more()
     acceptedButtons: Qt.LeftButton | Qt.RightButton
     ringRadius: Theme.r
-    readonly property string badge: ({ steam: "Steam", heroic: "Heroic", mine: "Yours", nos: "nOS" })[game.source] ?? ""
+    readonly property string badge: ({ steam: "Steam", heroic: "Heroic", mine: "Yours", nos: "nOS" })[game.version ?? game.source] ?? ""
     readonly property color tone: Theme.tiles[Math.abs(game.id.split("").reduce((h, x) => (h * 31 + x.charCodeAt(0)) | 0, 0)) % Theme.tiles.length]
 
     Rectangle {
@@ -35,9 +35,9 @@ Press {
             visible: status === Image.Ready
         }
         // A wide header picture: shown whole in the middle, on its own colors.
-        Rectangle { visible: c.game.wide && art.visible; anchors.fill: parent; color: c.tone }
+        Rectangle { visible: !!c.game.wide && art.visible; anchors.fill: parent; color: c.tone }
         Image {
-            visible: c.game.wide && art.visible
+            visible: !!c.game.wide && art.visible
             anchors.centerIn: parent
             width: parent.width
             source: c.game.wide ? c.game.art : ""

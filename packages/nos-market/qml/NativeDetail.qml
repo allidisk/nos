@@ -76,6 +76,16 @@ Flickable {
             }
             PillButton { id: get; visible: !Native.steam; anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter } face: Theme.well; glyph: "game"; text: "Get Steam"; onClicked: { Sound.play("tap"); Native.getSteam(); } }
         }
+        // Who you can play with online
+        Rectangle {
+            visible: !!page.g.online
+            width: parent.width
+            height: who.height + 32
+            radius: Theme.r
+            color: Theme.card
+            Glyph { id: crowd; x: 18; anchors.verticalCenter: parent.verticalCenter; width: 24; height: 24; name: "people"; color: Theme.ink }
+            Label { id: who; anchors { left: crowd.right; leftMargin: 16; right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter } wrapMode: Text.Wrap; text: page.g.online ?? "" }
+        }
         Label { width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.15; font.pixelSize: 16; font.weight: Font.DemiBold; text: page.g.description ?? "" }
         Column {
             visible: !!page.g.notes

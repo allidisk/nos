@@ -43,6 +43,8 @@ public:
     Q_INVOKABLE void openMarket() const;
     Q_INVOKABLE QString home() const;
     Q_INVOKABLE bool windowsGame(const QString &id) const;
+    Q_INVOKABLE void choose(const QString &id, const QString &version);     // "nos" or "steam", for a game that is here twice
+    Q_INVOKABLE QVariantList achievements(const QString &id) const;         // earned ones first
 
     // Emulators: launch options nOS knows from each one's documentation, and what the person chose.
     Q_INVOKABLE QVariantList options(const QString &emu) const;     // each option with its "value"
@@ -65,6 +67,8 @@ private:
     void readEmulators();
     void readMine();
     void readOurs();
+    void joinVersions();        // a game from nOS Native and the same one from Steam are one title
+    QJsonObject trophies(const QVariantMap &game) const;
     void saveMine() const;
     QVariantMap find(const QString &id) const;
     QJsonObject known(const QVariantMap &emu) const;

@@ -6,6 +6,7 @@ Which games there are is in games.json, which comes with nOS.
   native install ID        also update ID. Says how far it is as lines of JSON
   native update-all
   native remove ID         leaves what you added yourself, such as mods
+  native play ID           this version, or the one from Steam if that was picked in the Game Manager
 """
 import fcntl, hashlib, json, os, pathlib, re, shutil, signal, subprocess, sys, tarfile, tempfile, time, urllib.error, urllib.request
 
@@ -106,8 +107,13 @@ def listing(fresh):
     out = []
     for g in GAMES.values():
         new, have = kept.get(g["id"], {}), installed(g)
+        if have:
+            try:
+                launcher(g)
+            except OSError:
+                pass
         out.append({"id": g["id"], "name": g["name"], "maker": g.get("maker", ""), "summary": g["summary"], "description": g["description"],
-                    "words": g.get("words", ""), "steam": g.get("steam", ""), "home": "https://github.com/" + g["repo"],
+                    "words": g.get("words", ""), "steam": g.get("steam", ""), "online": g.get("online", ""), "home": "https://github.com/" + g["repo"],
                     "installed": bool(have), "version": "" if have == "?" else have, "latest": new.get("version", ""), "size": new.get("size", 0),
                     "date": new.get("date", ""), "notes": new.get("notes", ""),
                     "update": bool(have) and number(new.get("version", "")) > number(have)})
@@ -174,13 +180,38 @@ def extras(g):
     d, came = folder(g), set(came_with(g))
     return [f.relative_to(d) for f in d.rglob("*") if (f.is_file() or f.is_symlink()) and f.relative_to(d).as_posix() not in came]
 
-def launcher(g):
+def launcher_text(g):
     d = folder(g)
     share = BOOK.parent / g["id"]
-    write(entry(g), "\n".join([
+    return "\n".join([
         "[Desktop Entry]", "Type=Application", f"Name={g['name']}", "GenericName=Game", f"Comment={g['summary']}",
-        f"Exec={d / g['run']}", f"Path={d}", f"Icon={g['id']}", "Categories=Game;", f"StartupWMClass={g.get('window', g['name'])}",
-        "X-Nos-Native=true", f"X-Nos-Note={g.get('steam', '')}", f"X-Nos-Cover={share / 'cover.png'}", f"X-Nos-Header={share / 'header.png'}", ""]))
+        f"Exec=/usr/lib/nos/native play {g['id']}", f"X-Nos-Run={d / g['run']}", f"Path={d}", f"Icon={g['id']}", "Categories=Game;", f"StartupWMClass={g.get('window', g['name'])}",
+        "X-Nos-Native=true", f"X-Nos-Note={g.get('steam', '')}", f"X-Nos-Cover={share / 'cover.png'}", f"X-Nos-Header={share / 'header.png'}", ""])
+
+def launcher(g):
+    """Written again when it changed, so a newer nOS reaches games that are already here."""
+    text = launcher_text(g)
+    if not entry(g).is_file() or entry(g).read_text() != text:
+        write(entry(g), text)
+
+def steam_has(app):
+    home = P.home()
+    for root in (DATA / "Steam", home / ".steam/steam", home / ".var/app/com.valvesoftware.Steam/.local/share/Steam"):
+        try:
+            more = re.findall(r'"path"\s+"([^"]+)"', (root / "steamapps/libraryfolders.vdf").read_text(errors="replace"))
+        except OSError:
+            more = []
+        if any((P(lib) / f"steamapps/appmanifest_{app}.acf").is_file() for lib in [root, *more]):
+            return True
+    return False
+
+def play(g):
+    picked = read(DATA / "nos/games/versions.json", {}).get(g["id"], "")
+    app = picked.removeprefix("steam:")
+    if picked.startswith("steam:") and app.isdigit() and steam_has(app):
+        os.execvp("xdg-open", ["xdg-open", "steam://rungameid/" + app])
+    os.chdir(folder(g))
+    os.execv(folder(g) / g["run"], [str(folder(g) / g["run"])])
 
 def install(g, share):
     new = latest(True)[0].get(g["id"])
@@ -246,9 +277,11 @@ def main(args):
     if what == "list":
         tell(**listing("--look" in args))
         return 0
-    if what not in ("install", "update", "update-all", "remove") or (what != "update-all" and (len(args) < 2 or args[1] not in GAMES)):
+    if what not in ("install", "update", "update-all", "remove", "play") or (what != "update-all" and (len(args) < 2 or args[1] not in GAMES)):
         print(__doc__, file=sys.stderr)
         return 2
+    if what == "play":
+        play(GAMES[args[1]])
     HOME.mkdir(parents=True, exist_ok=True)
     def stopped(*_):
         raise SystemExit(143)
